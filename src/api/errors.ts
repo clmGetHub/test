@@ -8,6 +8,7 @@ import { INVALID_RESPONSE } from '@/api/todos'
 const MESSAGES: Record<string, string> = {
   INVALID_JSON: '请求格式不正确，请重试',
   INVALID_TITLE: '待办内容不符合要求：去除首尾空白后需为 1–200 个字符',
+  INVALID_BODY: '详情内容不符合要求：去除首尾空白后需为 1–2000 个字符',
   EMPTY_PATCH: '没有需要更新的内容',
   NOT_FOUND: '请求的接口不存在',
   TODO_NOT_FOUND: '该待办不存在或已被删除',

@@ -41,8 +41,8 @@ export const useTodosStore = defineStore('todos', () => {
   }
 
   /** 新增成功时把条目插到列表最上面；失败时抛出异常，列表不变 */
-  async function add(title: string): Promise<Todo> {
-    const todo = await createTodo(title)
+  async function add(title: string, body: string | null): Promise<Todo> {
+    const todo = await createTodo(title, body)
     todos.value.unshift(todo)
     return todo
   }
@@ -63,7 +63,10 @@ export const useTodosStore = defineStore('todos', () => {
    * 更新条目（PATCH）：成功后用服务端返回的完整 Todo 替换该条；失败时抛出异常，列表不变。
    * 快速连点同一勾选框时，只有最后一次发出的请求的结果会被应用（乱序保护）。
    */
-  async function update(id: number, body: { title?: string; completed?: boolean }): Promise<void> {
+  async function update(
+    id: number,
+    body: { title?: string; body?: string | null; completed?: boolean },
+  ): Promise<void> {
     if (updatingIds.value.has(id)) return
     updatingIds.value.add(id)
     const seq = (updateSeq.get(id) ?? 0) + 1

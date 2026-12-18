@@ -15,7 +15,7 @@ function onlyStatus(expected: number) {
   return (status: number) => status === expected
 }
 
-// 契约第 1 节：只校验列出的四个字段，契约未列出的字段一律不读
+// 契约第 1 节：只校验列出的五个字段，契约未列出的字段一律不读
 function isTodo(value: unknown): value is Todo {
   if (typeof value !== 'object' || value === null) return false
   const record = value as Record<string, unknown>
@@ -24,6 +24,7 @@ function isTodo(value: unknown): value is Todo {
     Number.isInteger(record.id) &&
     record.id >= 1 &&
     typeof record.title === 'string' &&
+    (record.body === null || typeof record.body === 'string') &&
     typeof record.completed === 'boolean' &&
     typeof record.createdAt === 'string'
   )
@@ -41,15 +42,19 @@ export async function fetchTodos(): Promise<Todo[]> {
   return body
 }
 
-/** POST /api/todos — 成功（201）返回新建的 Todo。title 传去除首尾空白后的值。 */
-export async function createTodo(title: string): Promise<Todo> {
-  const body = await http.post<unknown>(TODOS_PATH, { title }, { validateStatus: onlyStatus(201) })
+/** POST /api/todos — 成功（201）返回新建的 Todo。title 和 body 都传去除首尾空白后的值；body 为空时传 null。 */
+export async function createTodo(title: string, body: string | null): Promise<Todo> {
+  const data = await http.post<unknown>(
+    TODOS_PATH,
+    { title, body },
+    { validateStatus: onlyStatus(201) },
+  )
 
-  if (!isTodo(body)) {
+  if (!isTodo(data)) {
     throw new ApiError('新增接口返回的数据不符合接口契约', null, INVALID_RESPONSE)
   }
 
-  return body
+  return data
 }
 
 /**
@@ -67,11 +72,11 @@ export async function deleteTodo(id: number): Promise<void> {
 
 /**
  * PATCH /api/todos/{id} — 成功（200）返回更新后的完整 Todo。
- * body 至少包含 title 或 completed 之一（契约第 5 节），由调用方保证。
+ * body 至少包含 title、body、completed 之一（契约第 5 节），由调用方保证。
  */
 export async function patchTodo(
   id: number,
-  body: { title?: string; completed?: boolean },
+  body: { title?: string; body?: string | null; completed?: boolean },
 ): Promise<Todo> {
   if (!Number.isInteger(id) || id < 1) {
     throw new ApiError('该待办不存在或已被删除', null, 'TODO_NOT_FOUND')
