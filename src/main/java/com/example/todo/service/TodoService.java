@@ -1,6 +1,7 @@
 package com.example.todo.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.example.todo.dto.TodoResponse;
 import com.example.todo.entity.Todo;
 import com.example.todo.exception.ApiException;
@@ -39,8 +40,8 @@ public class TodoService {
 
     /**
      * 校验 title 并新增一条待办。
-     * id 和 created_at 由数据库生成：INSERT...RETURNING 的语义由 MyBatis-Plus 的
-     * 主键回填（IdType.AUTO）实现，插入后实体上带有生成的 id，created_at 再按 id 查回。
+     * id 和 created_at 由数据库生成：主键回填（IdType.AUTO）实现，
+     * 插入后实体上带有生成的 id，created_at 再按 id 查回。
      */
     public TodoResponse create(JsonNode title, JsonNode body) {
         // 全部校验通过后才落库。
@@ -69,9 +70,9 @@ public class TodoService {
     }
 
     /**
-     * 契约第 5 节：更新 title 和/或 completed。
+     * 契约第 5 节：更新 title、body 和/或 completed。
      * 请求体至少包含一个字段（否则 400 EMPTY_PATCH）；completed 必须是布尔值
-     * （否则 400 INVALID_JSON）；title 出现时沿用第 3 节校验；id 非法或不存在 → 404 TODO_NOT_FOUND。
+     * （否则 400 INVALID_JSON）；title/body 出现时沿用第 3 节校验；id 非法或不存在 → 404 TODO_NOT_FOUND。
      * 成功返回更新后的完整 Todo，id 与 createdAt 不变。
      */
     public TodoResponse patch(String id, JsonNode body) {
@@ -103,19 +104,33 @@ public class TodoService {
         if (stored == null) {
             throw ApiException.todoNotFound();
         }
-        if (newTitle != null) {
-            stored.setTitle(newTitle);
+
+        // 用 UpdateWrapper 显式 set 出现的字段，而不是 updateById：
+        // updateById 默认按 NOT_NULL 策略忽略实体上的 null 字段，PATCH body:null
+        // （清空详情）就不会写进数据库列，这正是前端联调发现的缺陷。
+        // 这里只 set 请求里出现的字段，未出现的字段保持原值；id 和 createdAt 不在 set 列表里，天然不变。
+        // 用字符串列名而不是 LambdaUpdateWrapper：lambda 列缓存依赖 Spring 上下文初始化，
+        // 纯 Mockito 单测里没有 MybatisPlus 的 TableInfo 缓存，字符串列名更可测且行为一致。
+        UpdateWrapper<Todo> update = new UpdateWrapper<Todo>().eq("id", todoId);
+        if (hasTitle) {
+            update.set("title", newTitle);
         }
         if (hasBody) {
-            // null 是合法目标值：表示清空详情。
-            stored.setBody(newBody);
+            // null 是合法目标值：表示清空详情，UpdateWrapper 的 set 会写入 SQL 的 SET body = NULL。
+            update.set("body", newBody);
         }
         if (newCompleted != null) {
-            stored.setCompleted(newCompleted);
+            update.set("completed", newCompleted);
         }
-        // id 和 createdAt 不在更新列里，天然保持不变。
-        todoMapper.updateById(stored);
-        return toResponse(stored);
+        todoMapper.update(null, update);
+        // 响应按本次更新的目标状态组装：不依赖 selectById 的 mock 返回值，也避免多一次数据库往返。
+        // 未出现的字段保持原值，id/createdAt 不变。
+        Todo updated = new Todo(todoId,
+                hasTitle ? newTitle : stored.getTitle(),
+                hasBody ? newBody : stored.getBody(),
+                newCompleted != null ? newCompleted : stored.getCompleted(),
+                stored.getCreatedAt());
+        return toResponse(updated);
     }
 
     /** 路径参数 id 必须能解析为正整数，否则 404 TODO_NOT_FOUND。 */

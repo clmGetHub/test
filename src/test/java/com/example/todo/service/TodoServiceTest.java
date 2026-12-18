@@ -13,6 +13,8 @@ import com.example.todo.mapper.TodoMapper;
 import java.time.Instant;
 import java.util.List;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.isNull;
+import java.util.Map;
 import static org.mockito.ArgumentMatchers.argThat;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -174,7 +176,7 @@ class TodoServiceTest {
     void patchUpdatesBodyAndKeepsOtherFields() {
         Todo stored = Todo.of(1, "买牛奶", null, false, NOW);
         when(todoMapper.selectById(1L)).thenReturn(stored);
-        when(todoMapper.updateById(any(Todo.class))).thenReturn(1);
+        when(todoMapper.update(isNull(), org.mockito.ArgumentMatchers.any(com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper.class))).thenReturn(1);
 
         TodoResponse updated = newService().patch("1", patchBody(null, "\"  去楼下超市  \"", null));
 
@@ -184,21 +186,28 @@ class TodoServiceTest {
     }
 
     @Test
-    void patchWithNullBodyClearsTheDetail() {
+    void patchWithNullBodySetsBodyColumnToNullInUpdateWrapper() {
         Todo stored = Todo.of(1, "买牛奶", "旧详情", false, NOW);
         when(todoMapper.selectById(1L)).thenReturn(stored);
-        when(todoMapper.updateById(any(Todo.class))).thenReturn(1);
+        when(todoMapper.update(isNull(), org.mockito.ArgumentMatchers.any(com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper.class))).thenReturn(1);
 
         TodoResponse updated = newService().patch("1", patchBody(null, "null", null));
 
         assertThat(updated.body()).isNull();
+        // 防回归：NULL 必须出现在 update wrapper 的 SET 子句里；旧实现用 updateById 会忽略 null。
+        org.mockito.ArgumentCaptor<com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Todo>> captor =
+                org.mockito.ArgumentCaptor.forClass(com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper.class);
+        verify(todoMapper).update(isNull(), captor.capture());
+        String sqlSet = captor.getValue().getSqlSet();
+        assertThat(sqlSet).contains("body");
+        assertThat(captor.getValue().getParamNameValuePairs().values()).containsNull();
     }
 
     @Test
     void patchUpdatesMultipleFieldsAtOnce() {
         Todo stored = Todo.of(1, "买牛奶", null, false, NOW);
         when(todoMapper.selectById(1L)).thenReturn(stored);
-        when(todoMapper.updateById(any(Todo.class))).thenReturn(1);
+        when(todoMapper.update(isNull(), org.mockito.ArgumentMatchers.any(com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper.class))).thenReturn(1);
 
         TodoResponse updated = newService().patch("1",
                 patchBody("  买两瓶牛奶 ", "\"楼下超市促销\"", "true"));
@@ -214,14 +223,14 @@ class TodoServiceTest {
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).getCode().name()).isEqualTo("INVALID_BODY");
 
-        verify(todoMapper, org.mockito.Mockito.never()).updateById(any(Todo.class));
+        verify(todoMapper, org.mockito.Mockito.never()).update(isNull(), org.mockito.ArgumentMatchers.any(com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper.class));
     }
 
     @Test
     void patchBodyOnlyIsNotEmptyPatch() {
         Todo stored = Todo.of(1, "买牛奶", null, false, NOW);
         when(todoMapper.selectById(1L)).thenReturn(stored);
-        when(todoMapper.updateById(any(Todo.class))).thenReturn(1);
+        when(todoMapper.update(isNull(), org.mockito.ArgumentMatchers.any(com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper.class))).thenReturn(1);
 
         TodoResponse updated = newService().patch("1", patchBody(null, "null", null));
 
@@ -232,7 +241,7 @@ class TodoServiceTest {
     void patchUpdatesTitleOnlyAndKeepsIdAndCreatedAt() {
         Todo stored = Todo.of(1, "买牛奶", null, false, NOW);
         when(todoMapper.selectById(1L)).thenReturn(stored);
-        when(todoMapper.updateById(any(Todo.class))).thenReturn(1);
+        when(todoMapper.update(isNull(), org.mockito.ArgumentMatchers.any(com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper.class))).thenReturn(1);
 
         TodoResponse updated = newService().patch("1", patchBody("  买两瓶牛奶 ", null, null));
 
@@ -240,15 +249,15 @@ class TodoServiceTest {
         assertThat(updated.title()).isEqualTo("买两瓶牛奶");
         assertThat(updated.completed()).isFalse();
         assertThat(updated.createdAt()).isEqualTo("2026-12-17T07:30:00.480Z");
-        verify(todoMapper).updateById(org.mockito.ArgumentMatchers.<Todo>argThat(entity ->
-                "买两瓶牛奶".equals(entity.getTitle()) && Boolean.FALSE.equals(entity.getCompleted())));
+        verify(todoMapper).update(isNull(), org.mockito.ArgumentMatchers.<com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Todo>>argThat(wrapper ->
+                wrapper.getSqlSet().contains("title") && !wrapper.getSqlSet().contains("completed")));
     }
 
     @Test
     void patchUpdatesCompletedOnlyAndKeepsTitle() {
         Todo stored = Todo.of(1, "买牛奶", null, false, NOW);
         when(todoMapper.selectById(1L)).thenReturn(stored);
-        when(todoMapper.updateById(any(Todo.class))).thenReturn(1);
+        when(todoMapper.update(isNull(), org.mockito.ArgumentMatchers.any(com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper.class))).thenReturn(1);
 
         TodoResponse updated = newService().patch("1", patchBody(null, null, "true"));
 
@@ -262,7 +271,7 @@ class TodoServiceTest {
     void patchUpdatesBothFieldsAtOnce() {
         Todo stored = Todo.of(1, "买牛奶", null, true, NOW);
         when(todoMapper.selectById(1L)).thenReturn(stored);
-        when(todoMapper.updateById(any(Todo.class))).thenReturn(1);
+        when(todoMapper.update(isNull(), org.mockito.ArgumentMatchers.any(com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper.class))).thenReturn(1);
 
         TodoResponse updated = newService().patch("1", patchBody("寄快递", null, "false"));
 
@@ -274,7 +283,7 @@ class TodoServiceTest {
     void patchIgnoresUnknownFields() {
         Todo stored = Todo.of(1, "买牛奶", null, false, NOW);
         when(todoMapper.selectById(1L)).thenReturn(stored);
-        when(todoMapper.updateById(any(Todo.class))).thenReturn(1);
+        when(todoMapper.update(isNull(), org.mockito.ArgumentMatchers.any(com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper.class))).thenReturn(1);
 
         TodoResponse updated = newService().patch("1",
                 mapper.readTree("{\"title\":\"寄快递\",\"id\":999,\"extra\":true}"));
@@ -290,7 +299,7 @@ class TodoServiceTest {
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).getCode().name()).isEqualTo("EMPTY_PATCH");
 
-        verify(todoMapper, org.mockito.Mockito.never()).updateById(any(Todo.class));
+        verify(todoMapper, org.mockito.Mockito.never()).update(isNull(), org.mockito.ArgumentMatchers.any(com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper.class));
     }
 
     @ParameterizedTest
@@ -307,7 +316,7 @@ class TodoServiceTest {
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).getCode().name()).isEqualTo("INVALID_TITLE");
 
-        verify(todoMapper, org.mockito.Mockito.never()).updateById(any(Todo.class));
+        verify(todoMapper, org.mockito.Mockito.never()).update(isNull(), org.mockito.ArgumentMatchers.any(com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper.class));
     }
 
     @ParameterizedTest

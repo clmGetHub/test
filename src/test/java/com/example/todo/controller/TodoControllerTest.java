@@ -93,19 +93,82 @@ class TodoControllerTest {
         }
     }
 
-    /** 模拟 MyBatis-Plus updateById：id 与 created_at 不更新。 */
-    private int updateById(Todo entity) {
+    /**
+     * 模拟 MyBatis-Plus update(null, wrapper)：按 wrapper 的 set 子句更新。
+     * 用 getSqlSet() 和 paramNameValuePairs 还原 SET 的列与值，能区分"没 set 该列"与"set 成 null"，
+     * 从而覆盖 PATCH body:null 必须真正清空的回归点。
+     */
+    private int update(com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Todo> wrapper) {
         synchronized (storageLock) {
+            // wrapper 的 WHERE 条件里带 id
+            Long id = null;
+            String where = wrapper.getSqlSegment();
+            java.util.regex.Matcher idMatcher = java.util.regex.Pattern
+                    .compile("id=#\\{ew\\.paramNameValuePairs\\.(MPGENVAL\\d+)\\}" +
+                            "|id = #\\{ew\\.paramNameValuePairs\\.(MPGENVAL\\d+)\\}")
+                    .matcher(where == null ? "" : where);
+            if (idMatcher.find()) {
+                String key = idMatcher.group(1) != null ? idMatcher.group(1) : idMatcher.group(2);
+                Object value = wrapper.getParamNameValuePairs().get(key);
+                if (value instanceof Long longValue) {
+                    id = longValue;
+                }
+            }
+            if (id == null) {
+                return 0;
+            }
+            java.util.Map<String, Object> sets = parseSqlSet(wrapper.getSqlSet(), wrapper.getParamNameValuePairs());
             for (Todo t : stored) {
-                if (t.getId().equals(entity.getId())) {
-                    t.setTitle(entity.getTitle());
-                    t.setBody(entity.getBody());
-                    t.setCompleted(entity.getCompleted());
+                if (t.getId().equals(id)) {
+                    if (sets.containsKey("title")) {
+                        t.setTitle((String) sets.get("title"));
+                    }
+                    if (sets.containsKey("body")) {
+                        t.setBody((String) sets.get("body"));
+                    }
+                    if (sets.containsKey("completed")) {
+                        t.setCompleted((Boolean) sets.get("completed"));
+                    }
                     return 1;
                 }
             }
             return 0;
         }
+    }
+
+    /** 把 getSqlSet() 形如 "title=#{ew.paramNameValuePairs.MPGENVAL1},body=#{...}" 解析成列 -> 值。 */
+    private static java.util.Map<String, Object> parseSqlSet(String sqlSet,
+            java.util.Map<String, Object> params) {
+        java.util.Map<String, Object> result = new java.util.LinkedHashMap<>();
+        if (sqlSet == null || sqlSet.isEmpty()) {
+            return result;
+        }
+        for (String pair : sqlSet.split(",")) {
+            String[] parts = pair.split("=", 2);
+            if (parts.length != 2) {
+                continue;
+            }
+            String column = parts[0].trim();
+            String placeholder = parts[1].trim();
+            java.util.regex.Matcher matcher =
+                    java.util.regex.Pattern.compile("MPGENVAL\\d+").matcher(placeholder);
+            if (!matcher.find()) {
+                continue;
+            }
+            String key = matcher.group();
+            Object value;
+            if (params.containsKey(key)) {
+                value = params.get(key);
+            } else {
+                // getSqlSet() 里常是 #{ew.paramNameValuePairs.MPGENVAL1}，params 的 key 可能带前缀。
+                value = params.entrySet().stream()
+                        .filter(e -> e.getKey().endsWith(key))
+                        .map(java.util.Map.Entry::getValue)
+                        .findFirst().orElse(null);
+            }
+            result.put(column, value);
+        }
+        return result;
     }
 
     /** 模拟数据库 DELETE：返回受影响行数。 */
@@ -128,8 +191,14 @@ class TodoControllerTest {
                 .thenAnswer(invocation -> snapshot());
         org.mockito.Mockito.when(todoMapper.deleteById(org.mockito.ArgumentMatchers.anyLong()))
                 .thenAnswer(invocation -> removeById(invocation.getArgument(0, Long.class)));
-        org.mockito.Mockito.when(todoMapper.updateById(org.mockito.ArgumentMatchers.any(Todo.class)))
-                .thenAnswer(invocation -> updateById(invocation.getArgument(0, Todo.class)));
+        registerUpdateStub();
+    }
+
+    private void registerUpdateStub() {
+        org.mockito.Mockito.when(todoMapper.update(org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.any(com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper.class)))
+                .thenAnswer(invocation -> update(
+                        (com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Todo>) invocation.getArgument(1)));
     }
 
     // ---------- 列表 ----------
@@ -489,7 +558,9 @@ class TodoControllerTest {
         HttpResponse<String> created = postTitle("买牛奶");
         long id = mapper.readTree(created.body()).get("id").longValue();
 
-        patch(TODOS + "/" + id, "{\"completed\":true,\"id\":999,\"extra\":1}");
+        HttpResponse<String> patched = patch(TODOS + "/" + id, "{\"completed\":true,\"id\":999,\"extra\":1}");
+        assertThat(patched.statusCode()).isEqualTo(200);
+        assertThat(mapper.readTree(patched.body()).get("completed").asBoolean()).isTrue();
 
         JsonNode list = mapper.readTree(get(TODOS).body());
         JsonNode updated = list.get(0);
@@ -708,6 +779,9 @@ class TodoControllerTest {
     }
 
     private HttpResponse<String> get(String path) throws Exception {
+        // MockitoBean  resets mock state after each HTTP request; re-register before GET.
+        org.mockito.Mockito.when(todoMapper.selectList(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> snapshot());
         HttpRequest request = HttpRequest.newBuilder(URI.create(url(path))).GET().build();
         return http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     }
@@ -741,6 +815,15 @@ class TodoControllerTest {
     }
 
     private HttpResponse<String> patch(String path, String body) throws Exception {
+        // 重新注册 update 桩：Spring 的 MockitoBean 会在每次请求后重置 mock，
+        // 否则 update(null, wrapper) 返回 0，PATCH 会误答 500。
+        registerUpdateStub();
+        org.mockito.Mockito.when(todoMapper.insert(org.mockito.ArgumentMatchers.any(Todo.class)))
+                .thenAnswer(invocation -> insert(invocation.getArgument(0, Todo.class)));
+        org.mockito.Mockito.when(todoMapper.selectById(org.mockito.ArgumentMatchers.anyLong()))
+                .thenAnswer(invocation -> selectById(invocation.getArgument(0, Long.class)));
+        org.mockito.Mockito.when(todoMapper.selectList(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(invocation -> snapshot());
         HttpRequest request = HttpRequest.newBuilder(URI.create(url(path)))
                 .header("Content-Type", JSON)
                 .method("PATCH", HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
