@@ -408,7 +408,7 @@ function onFormSubmit() {
                 {{ expanded.has(todo.id) ? '收起详情' : '展开详情' }}
               </button>
               <time class="todo-time" :datetime="todo.createdAt">
-                <span aria-hidden="true">◇</span> {{ todo.createdAt }}
+                <span aria-hidden="true">·</span> {{ todo.createdAt }}
               </time>
             </template>
           </div>
@@ -678,10 +678,11 @@ function onFormSubmit() {
 }
 
 .filter-button.active {
-  border-color: var(--color-border-strong);
-  background: var(--color-surface-hover);
+  border-color: var(--color-border);
+  background: var(--color-surface-raised);
   color: var(--color-accent-strong);
   font-weight: 600;
+  box-shadow: 0 1px 3px rgb(63 50 35 / 8%);
 }
 
 .filter-button:focus-visible,
@@ -790,9 +791,9 @@ function onFormSubmit() {
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin-top: 2px;
+  width: 20px;
+  height: 20px;
+  margin-top: 3px;
   cursor: pointer;
 }
 
@@ -807,15 +808,15 @@ function onFormSubmit() {
 
 .toggle-box {
   display: inline-flex;
-  width: 22px;
-  height: 22px;
+  width: 19px;
+  height: 19px;
   align-items: center;
   justify-content: center;
   border: 1.5px solid var(--color-border-strong);
   border-radius: 6px;
   background: var(--color-surface-input);
-  color: #fff;
-  font-size: 13px;
+  color: var(--color-accent-strong);
+  font-size: 12px;
   line-height: 1;
   transition:
     background-color 0.18s,
@@ -829,13 +830,15 @@ function onFormSubmit() {
 }
 
 .toggle input:checked + .toggle-box {
-  border-color: var(--color-accent-strong);
-  background: var(--color-accent-strong);
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
 }
 
 .toggle input:checked + .toggle-box::after {
   content: '✓';
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
 }
 
 .toggle input:focus-visible + .toggle-box {
@@ -868,14 +871,14 @@ function onFormSubmit() {
 }
 
 .badge {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--color-accent-soft);
-  color: var(--color-accent-strong);
+  padding: 0;
+  background: none;
+  color: var(--color-accent);
   font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
   font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  opacity: 0.85;
 }
 
 .todo-body-text {
@@ -907,10 +910,13 @@ function onFormSubmit() {
 
 .todo-time {
   display: block;
-  margin-top: 12px;
+  margin-top: 10px;
   color: var(--color-faint);
   font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
-  font-size: 11px;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0;
+  opacity: 0.85;
   overflow-wrap: anywhere;
 }
 
@@ -934,11 +940,11 @@ function onFormSubmit() {
 
 .icon-button {
   flex: 0 0 auto;
-  padding: 6px 12px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 8px;
-  background: var(--color-surface);
-  color: var(--color-muted);
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-faint);
   font-size: 12px;
   transition:
     border-color 0.18s,
@@ -947,15 +953,16 @@ function onFormSubmit() {
 }
 
 .icon-button:hover:not(:disabled) {
-  border-color: var(--color-accent);
+  border-color: var(--color-border);
   color: var(--color-text);
   background: var(--color-surface-hover);
 }
 
 .icon-button.primary {
-  border-color: var(--color-accent-strong);
-  background: var(--color-accent-strong);
-  color: #fff;
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  font-weight: 600;
 }
 
 .icon-button.primary:hover:not(:disabled) {
