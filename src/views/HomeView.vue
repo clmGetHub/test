@@ -169,19 +169,43 @@ function onFormSubmit() {
 </template>
 
 <style scoped>
+/* 科技感主题下的主标题：青色渐变文字 + 装饰线 */
 .heading {
-  margin-bottom: 16px;
+  margin-bottom: 20px;
   font-size: 24px;
+  letter-spacing: 0.06em;
+  background: linear-gradient(100deg, #e6f1ff, var(--color-primary));
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.heading::after {
+  content: '';
+  display: block;
+  width: 56px;
+  height: 2px;
+  margin-top: 10px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--color-primary), transparent);
 }
 
 .add-form {
   margin-bottom: 20px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: linear-gradient(160deg, rgb(20 32 58 / 92%), rgb(14 22 40 / 92%));
+  box-shadow: var(--shadow);
 }
 
 .add-label {
   display: block;
-  margin-bottom: 6px;
-  font-size: 13px;
+  margin-bottom: 8px;
+  /* 等宽字体 + 字距做几何感点缀 */
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--color-text-secondary);
 }
 
@@ -197,15 +221,27 @@ function onFormSubmit() {
   padding: 8px 12px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  background: var(--color-surface);
+  background: rgb(7 13 27 / 70%);
   color: var(--color-text);
   /* 不小于 16px，避免移动端浏览器聚焦时自动放大页面 */
   font-size: 16px;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.add-input::placeholder {
+  color: var(--color-text-secondary);
+}
+
+.add-input:hover {
+  border-color: #37517f;
 }
 
 .add-input:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-glow);
 }
 
 .add-input[aria-invalid='true'] {
@@ -233,7 +269,9 @@ function onFormSubmit() {
 
 .status,
 .empty {
-  padding: 24px 0;
+  padding: 32px 16px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius);
   color: var(--color-text-secondary);
   text-align: center;
 }
@@ -256,9 +294,24 @@ function onFormSubmit() {
   align-items: flex-start;
   gap: 8px;
   padding: 12px 14px;
+  /* 左侧一条青色细线，作为卡片质感点缀 */
   border: 1px solid var(--color-border);
+  border-left: 2px solid var(--color-primary);
   border-radius: var(--radius);
-  background: var(--color-surface);
+  background: linear-gradient(120deg, rgb(20 32 58 / 88%), rgb(14 22 40 / 88%));
+  box-shadow: var(--shadow);
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s,
+    transform 0.2s;
+  animation: item-enter 0.24s ease-out both;
+}
+
+.todo-item:hover {
+  border-color: #37517f;
+  border-left-color: var(--color-primary);
+  box-shadow: 0 4px 20px var(--color-glow);
+  transform: translateY(-1px);
 }
 
 .todo-body {
@@ -271,19 +324,25 @@ function onFormSubmit() {
   padding: 4px 10px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  background: var(--color-surface);
+  background: rgb(7 13 27 / 50%);
   color: var(--color-text-secondary);
   font-size: 13px;
+  transition:
+    border-color 0.15s,
+    color 0.15s,
+    background-color 0.15s;
 }
 
-.delete-button:hover {
+.delete-button:hover:not(:disabled) {
   border-color: var(--color-danger);
+  background: rgb(255 139 158 / 10%);
   color: var(--color-danger);
 }
 
 .delete-button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-glow);
 }
 
 .delete-button:disabled {
@@ -300,7 +359,32 @@ function onFormSubmit() {
   display: block;
   margin-top: 4px;
   color: var(--color-text-secondary);
+  /* 时间用等宽字体呼应科技感点缀 */
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+
+@keyframes item-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .todo-item {
+    animation: none;
+  }
+
+  .todo-item,
+  .delete-button,
+  .add-input {
+    transition: none;
+  }
 }
 </style>
