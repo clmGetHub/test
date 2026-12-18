@@ -1,0 +1,16 @@
+{
+  "extends": "@vue/tsconfig/tsconfig.dom.json",
+  "include": ["env.d.ts", "src/**/*", "src/**/*.vue"],
+  "compilerOptions": {
+    // 数组和对象下标访问可能得到 undefined，强制处理
+    "noUncheckedIndexedAccess": true,
+
+    // 与 vite.config.ts 中的 alias 保持一致
+    "paths": {
+      "@/*": ["./src/*"]
+    },
+
+    // vue-tsc --build 生成的增量缓存，放到 node_modules 下避免污染根目录
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo"
+  }
+}

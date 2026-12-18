@@ -1,0 +1,52 @@
+import { ApiError, http } from '@/api/client'
+import type { Todo } from '@/types'
+
+// 《接口契约.md》第 2、3 节：两个接口都在 /api 下，client 的 baseURL 已经是 /api，这里只写相对路径。
+const TODOS_PATH = '/todos'
+
+/**
+ * 成功响应体不是契约规定的结构时使用。
+ * 它不是契约里的 error.code，而是前端自己的取值。
+ */
+export const INVALID_RESPONSE = 'INVALID_RESPONSE'
+
+/** 只接受契约规定的成功状态码，其余状态码一律按失败处理 */
+function onlyStatus(expected: number) {
+  return (status: number) => status === expected
+}
+
+// 契约第 1 节：只校验列出的三个字段，契约未列出的字段一律不读
+function isTodo(value: unknown): value is Todo {
+  if (typeof value !== 'object' || value === null) return false
+  const record = value as Record<string, unknown>
+  return (
+    typeof record.id === 'number' &&
+    Number.isInteger(record.id) &&
+    record.id >= 1 &&
+    typeof record.title === 'string' &&
+    typeof record.createdAt === 'string'
+  )
+}
+
+/** GET /api/todos — 成功（200）返回 Todo 数组，顺序即接口返回顺序（id 降序，最新在前）。 */
+export async function fetchTodos(): Promise<Todo[]> {
+  const body = await http.get<unknown>(TODOS_PATH, { validateStatus: onlyStatus(200) })
+
+  // 契约第 2 节：无数据时返回空数组，不得返回 null 或省略响应体
+  if (!Array.isArray(body) || !body.every(isTodo)) {
+    throw new ApiError('列表接口返回的数据不符合接口契约', null, INVALID_RESPONSE)
+  }
+
+  return body
+}
+
+/** POST /api/todos — 成功（201）返回新建的 Todo。title 传去除首尾空白后的值。 */
+export async function createTodo(title: string): Promise<Todo> {
+  const body = await http.post<unknown>(TODOS_PATH, { title }, { validateStatus: onlyStatus(201) })
+
+  if (!isTodo(body)) {
+    throw new ApiError('新增接口返回的数据不符合接口契约', null, INVALID_RESPONSE)
+  }
+
+  return body
+}

@@ -1,0 +1,19 @@
+// 运行在 Node.js 环境下的配置文件（vite.config.ts、eslint.config.ts）的 TS 配置
+{
+  "extends": "@tsconfig/node26/tsconfig.json",
+  "include": ["vite.config.*", "eslint.config.*"],
+  "compilerOptions": {
+    // 多数工具走转译而非 Node 原生类型擦除，bundler 模式开发体验更好
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+
+    // 只引入 Node.js 类型，避免混入其他 @types/* 包
+    "types": ["node"],
+
+    // 只做类型检查，不输出产物
+    "noEmit": true,
+
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo"
+  }
+}
