@@ -1,7 +1,7 @@
 import { ApiError, http } from '@/api/client'
 import type { Todo } from '@/types'
 
-// 《接口契约.md》第 2、3、4 节：三个接口都在 /api 下，client 的 baseURL 已经是 /api，这里只写相对路径。
+// 《接口契约.md》第 2、3、4、5 节：接口都在 /api 下，client 的 baseURL 已经是 /api，这里只写相对路径。
 const TODOS_PATH = '/todos'
 
 /**
@@ -15,7 +15,7 @@ function onlyStatus(expected: number) {
   return (status: number) => status === expected
 }
 
-// 契约第 1 节：只校验列出的三个字段，契约未列出的字段一律不读
+// 契约第 1 节：只校验列出的四个字段，契约未列出的字段一律不读
 function isTodo(value: unknown): value is Todo {
   if (typeof value !== 'object' || value === null) return false
   const record = value as Record<string, unknown>
@@ -24,6 +24,7 @@ function isTodo(value: unknown): value is Todo {
     Number.isInteger(record.id) &&
     record.id >= 1 &&
     typeof record.title === 'string' &&
+    typeof record.completed === 'boolean' &&
     typeof record.createdAt === 'string'
   )
 }
@@ -62,4 +63,27 @@ export async function deleteTodo(id: number): Promise<void> {
 
   // 契约第 4 节：前端不依赖响应体，204 即成功
   await http.delete<null>(`${TODOS_PATH}/${id}`, { validateStatus: onlyStatus(204) })
+}
+
+/**
+ * PATCH /api/todos/{id} — 成功（200）返回更新后的完整 Todo。
+ * body 至少包含 title 或 completed 之一（契约第 5 节），由调用方保证。
+ */
+export async function patchTodo(
+  id: number,
+  body: { title?: string; completed?: boolean },
+): Promise<Todo> {
+  if (!Number.isInteger(id) || id < 1) {
+    throw new ApiError('该待办不存在或已被删除', null, 'TODO_NOT_FOUND')
+  }
+
+  const data = await http.patch<unknown>(`${TODOS_PATH}/${id}`, body, {
+    validateStatus: onlyStatus(200),
+  })
+
+  if (!isTodo(data)) {
+    throw new ApiError('更新接口返回的数据不符合接口契约', null, INVALID_RESPONSE)
+  }
+
+  return data
 }

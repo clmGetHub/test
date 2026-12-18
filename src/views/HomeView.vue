@@ -3,12 +3,13 @@ import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 
 import { getErrorMessage } from '@/api/errors'
-import { useTodosStore } from '@/stores/todos'
+import { useTodosStore, type FilterMode } from '@/stores/todos'
 import type { Todo } from '@/types'
 import { validateTitle } from '@/validation'
 
 const store = useTodosStore()
-const { todos, loadState, loadError, deletingIds } = storeToRefs(store)
+const { todos, loadState, loadError, deletingIds, updatingIds, filterMode, keyword } =
+  storeToRefs(store)
 
 const title = ref('')
 const submitting = ref(false)
@@ -16,8 +17,37 @@ const submitting = ref(false)
 const validationError = ref<string | null>(null)
 const submitError = ref<string | null>(null)
 const formError = computed(() => validationError.value ?? submitError.value)
-// 删除失败的提示，展示在列表下方
-const deleteError = ref<string | null>(null)
+// 操作失败的提示，展示在列表下方
+const actionError = ref<string | null>(null)
+
+// 编辑态：同一时刻只编辑一条；保存时以输入框内容为提交值
+const editingId = ref<number | null>(null)
+const editTitle = ref('')
+const editError = ref<string | null>(null)
+
+const FILTERS: { value: FilterMode; label: string }[] = [
+  { value: 'all', label: '全部' },
+  { value: 'active', label: '未完成' },
+  { value: 'completed', label: '已完成' },
+]
+
+/** 纯前端过滤：档位 + 关键字（不分大小写），不发网络请求 */
+const visibleTodos = computed(() => {
+  const mode = filterMode.value
+  const q = keyword.value.trim().toLocaleLowerCase()
+  return todos.value.filter((todo) => {
+    if (mode === 'active' && todo.completed) return false
+    if (mode === 'completed' && !todo.completed) return false
+    return q === '' || todo.title.toLocaleLowerCase().includes(q)
+  })
+})
+
+const emptyMessage = computed(() => {
+  if (todos.value.length === 0) return '暂无待办'
+  if (keyword.value.trim() !== '') return '没有匹配的待办'
+  if (filterMode.value === 'active') return '没有未完成的待办'
+  return '没有已完成的待办'
+})
 
 onMounted(() => {
   void store.load()
@@ -30,14 +60,69 @@ function clearMessages() {
 
 async function onDelete(todo: Todo) {
   if (deletingIds.value.has(todo.id)) return
+  if (editingId.value === todo.id) cancelEdit()
 
-  // 上一次删除的提示在新操作开始时清掉
-  deleteError.value = null
+  actionError.value = null
   try {
     await store.remove(todo.id)
   } catch (e) {
     // 失败时列表保持不变
-    deleteError.value = getErrorMessage(e)
+    actionError.value = getErrorMessage(e)
+  }
+}
+
+async function onToggle(todo: Todo) {
+  if (updatingIds.value.has(todo.id)) return
+
+  actionError.value = null
+  const requested = !todo.completed
+  try {
+    // 乐观更新：立即反馈，失败时回滚
+    todo.completed = requested
+    await store.update(todo.id, { completed: requested })
+  } catch (e) {
+    todo.completed = !requested
+    actionError.value = getErrorMessage(e)
+  }
+}
+
+function startEdit(todo: Todo) {
+  editingId.value = todo.id
+  editTitle.value = todo.title
+  editError.value = null
+}
+
+function cancelEdit() {
+  editingId.value = null
+  editTitle.value = ''
+  editError.value = null
+}
+
+async function saveEdit(todo: Todo) {
+  const result = validateTitle(editTitle.value)
+  if (!result.ok) {
+    // 校验失败不保存，保留输入内容
+    editError.value = result.message
+    return
+  }
+
+  editError.value = null
+  try {
+    await store.update(todo.id, { title: result.title })
+    cancelEdit()
+  } catch (e) {
+    // 保存失败：保留编辑态和输入内容
+    editError.value = getErrorMessage(e)
+  }
+}
+
+function onEditKeydown(event: KeyboardEvent, todo: Todo) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    cancelEdit()
+  } else if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) {
+    event.preventDefault()
+    void saveEdit(todo)
   }
 }
 
@@ -99,7 +184,7 @@ function onKeydown(event: KeyboardEvent) {
   void onSubmit()
 }
 
-// 按钮点击走这里。输入法占用回车后浏览器紧跟的隐式提交不是用户想提交
+// 按钮点击走这里。输入法占用回车后紧跟的隐式提交不是用户想提交
 function onFormSubmit() {
   if (ignoreImplicitSubmit) return
   void onSubmit()
@@ -144,26 +229,106 @@ function onFormSubmit() {
       </p>
     </form>
 
-    <p v-if="todos.length === 0" class="empty">暂无待办</p>
+    <div class="toolbar">
+      <div class="filters" role="group" aria-label="按完成状态筛选">
+        <button
+          v-for="filter in FILTERS"
+          :key="filter.value"
+          class="filter-button"
+          type="button"
+          :class="{ active: filterMode === filter.value }"
+          :aria-pressed="filterMode === filter.value"
+          @click="filterMode = filter.value"
+        >
+          {{ filter.label }}
+        </button>
+      </div>
+      <label class="search">
+        <span class="sr-only">搜索待办</span>
+        <input
+          v-model="keyword"
+          class="keyword-input"
+          type="search"
+          placeholder="搜索待办…"
+          aria-label="搜索待办"
+        />
+      </label>
+    </div>
+
+    <p v-if="visibleTodos.length === 0" class="empty">{{ emptyMessage }}</p>
     <template v-else>
       <ul class="todo-list">
-        <li v-for="todo in todos" :key="todo.id" class="todo-item">
+        <li
+          v-for="todo in visibleTodos"
+          :key="todo.id"
+          class="todo-item"
+          :class="{ completed: todo.completed }"
+        >
+          <label class="toggle">
+            <input
+              class="toggle-input"
+              type="checkbox"
+              :checked="todo.completed"
+              :disabled="updatingIds.has(todo.id)"
+              :aria-label="`${todo.completed ? '标记为未完成' : '标记为已完成'}：${todo.title}`"
+              @change="onToggle(todo)"
+            />
+            <span class="toggle-box" aria-hidden="true"></span>
+          </label>
+
           <div class="todo-body">
-            <p class="todo-title">{{ todo.title }}</p>
-            <time class="todo-time" :datetime="todo.createdAt">{{ todo.createdAt }}</time>
+            <template v-if="editingId === todo.id">
+              <input
+                v-model="editTitle"
+                class="edit-input"
+                type="text"
+                :aria-label="`编辑待办：${todo.title}`"
+                :aria-invalid="editError ? 'true' : undefined"
+                @keydown="onEditKeydown($event, todo)"
+              />
+              <div class="edit-actions">
+                <button
+                  class="icon-button primary"
+                  type="button"
+                  :disabled="updatingIds.has(todo.id)"
+                  @click="saveEdit(todo)"
+                >
+                  保存
+                </button>
+                <button class="icon-button" type="button" @click="cancelEdit">取消</button>
+              </div>
+              <p v-if="editError" class="message message-error" role="alert">{{ editError }}</p>
+            </template>
+            <template v-else>
+              <p class="todo-title">{{ todo.title }}</p>
+              <time class="todo-time" :datetime="todo.createdAt">{{ todo.createdAt }}</time>
+            </template>
           </div>
-          <button
-            class="delete-button"
-            type="button"
-            :aria-label="`删除待办：${todo.title}`"
-            :disabled="deletingIds.has(todo.id)"
-            @click="onDelete(todo)"
-          >
-            删除
-          </button>
+
+          <div class="item-actions">
+            <button
+              v-if="editingId !== todo.id"
+              class="delete-button edit-trigger"
+              type="button"
+              :aria-label="`编辑待办：${todo.title}`"
+              :disabled="updatingIds.has(todo.id)"
+              @click="startEdit(todo)"
+            >
+              编辑
+            </button>
+            <button
+              class="delete-button"
+              type="button"
+              :aria-label="`删除待办：${todo.title}`"
+              :disabled="deletingIds.has(todo.id)"
+              @click="onDelete(todo)"
+            >
+              删除
+            </button>
+          </div>
         </li>
       </ul>
-      <p v-if="deleteError" class="message message-error" role="alert">{{ deleteError }}</p>
+      <p v-if="actionError" class="message message-error" role="alert">{{ actionError }}</p>
     </template>
   </template>
 </template>
@@ -190,7 +355,7 @@ function onFormSubmit() {
 }
 
 .add-form {
-  margin-bottom: 20px;
+  margin-bottom: 16px;
   padding: 16px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
@@ -214,7 +379,9 @@ function onFormSubmit() {
   gap: 8px;
 }
 
-.add-input {
+.add-input,
+.edit-input,
+.keyword-input {
   flex: 1 1 auto;
   /* 允许输入框随容器收窄，360px 下不撑出横向滚动 */
   min-width: 0;
@@ -230,21 +397,28 @@ function onFormSubmit() {
     box-shadow 0.15s;
 }
 
-.add-input::placeholder {
+.add-input::placeholder,
+.edit-input::placeholder,
+.keyword-input::placeholder {
   color: var(--color-text-secondary);
 }
 
-.add-input:hover {
+.add-input:hover,
+.edit-input:hover,
+.keyword-input:hover {
   border-color: #37517f;
 }
 
-.add-input:focus-visible {
+.add-input:focus-visible,
+.edit-input:focus-visible,
+.keyword-input:focus-visible {
   outline: none;
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px var(--color-glow);
 }
 
-.add-input[aria-invalid='true'] {
+.add-input[aria-invalid='true'],
+.edit-input[aria-invalid='true'] {
   border-color: var(--color-danger);
 }
 
@@ -256,6 +430,71 @@ function onFormSubmit() {
 .add-button {
   flex: 0 0 auto;
   white-space: nowrap;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.filters {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: rgb(7 13 27 / 60%);
+}
+
+.filter-button {
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+
+.filter-button:hover {
+  color: var(--color-text);
+}
+
+.filter-button.active {
+  border-color: var(--color-primary);
+  background: rgb(34 211 238 / 12%);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.filter-button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.keyword-input {
+  width: 170px;
+  padding: 7px 10px;
+  font-size: 16px;
+}
+
+/* 仅供屏幕阅读器使用，视觉上隐藏但保留可访问性 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .message {
@@ -303,7 +542,8 @@ function onFormSubmit() {
   transition:
     border-color 0.2s,
     box-shadow 0.2s,
-    transform 0.2s;
+    transform 0.2s,
+    opacity 0.2s;
   animation: item-enter 0.24s ease-out both;
 }
 
@@ -314,13 +554,127 @@ function onFormSubmit() {
   transform: translateY(-1px);
 }
 
+.todo-item.completed {
+  border-left-color: #3a4a66;
+  opacity: 0.68;
+}
+
 .todo-body {
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.delete-button {
+/* 自定义勾选控件：科技感方框 + 青色勾 */
+.toggle {
+  position: relative;
+  display: inline-flex;
   flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  cursor: pointer;
+}
+
+.toggle input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.toggle-box {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-primary);
+  border-radius: 5px;
+  background: rgb(7 13 27 / 60%);
+  color: var(--color-on-primary);
+  font-size: 13px;
+  line-height: 1;
+  transition:
+    background-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.toggle input:checked + .toggle-box {
+  background: var(--color-primary);
+}
+
+.toggle input:focus-visible + .toggle-box {
+  box-shadow: 0 0 0 3px var(--color-glow);
+}
+
+.toggle input:disabled + .toggle-box {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.todo-title {
+  overflow-wrap: anywhere;
+}
+
+.completed .todo-title {
+  color: var(--color-text-secondary);
+  text-decoration: line-through;
+}
+
+.edit-input {
+  padding: 6px 10px;
+  font-size: 16px;
+}
+
+.edit-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+.icon-button {
+  padding: 4px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  background: rgb(7 13 27 / 50%);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  transition:
+    border-color 0.15s,
+    color 0.15s;
+}
+
+.icon-button:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.icon-button.primary {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.icon-button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.icon-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.item-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+}
+
+.delete-button {
   padding: 4px 10px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
@@ -348,11 +702,6 @@ function onFormSubmit() {
 .delete-button:disabled {
   cursor: not-allowed;
   opacity: 0.6;
-}
-
-.todo-title {
-  /* 200 个连续字符也不能撑出横向滚动 */
-  overflow-wrap: anywhere;
 }
 
 .todo-time {
