@@ -224,14 +224,26 @@ function onFormSubmit() {
   <div class="page">
     <header class="page-head">
       <div>
-        <p class="eyebrow">TASK / CONSOLE</p>
+        <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>TASK SPACE</p>
         <h1 class="heading">待办清单</h1>
-        <p class="subtitle">记录、整理、完成 —— 每一件小事都值得被看见。</p>
+        <p class="subtitle">把每一件小事，稳稳地放进自己的节奏里。</p>
       </div>
-      <div class="stat" :aria-label="`已完成 ${doneCount} 条，共 ${todos.length} 条`">
-        <strong>{{ doneCount }}</strong>
-        <span>/ {{ todos.length }}</span>
-        <small>DONE</small>
+      <div
+        class="stat"
+        :aria-label="`已完成 ${doneCount} 条，共 ${todos.length} 条`"
+        :style="{
+          '--progress': todos.length === 0 ? 0 : Math.round((doneCount / todos.length) * 100),
+        }"
+      >
+        <div class="stat-ring" aria-hidden="true">
+          <span>{{ doneCount }}</span>
+        </div>
+        <div class="stat-meta">
+          <strong
+            >{{ todos.length === 0 ? 0 : Math.round((doneCount / todos.length) * 100) }}%</strong
+          >
+          <span>已完成</span>
+        </div>
       </div>
     </header>
 
@@ -432,104 +444,161 @@ function onFormSubmit() {
 </template>
 
 <style scoped>
+/* ── 页面骨架：8px 网格 ───────────────────────────────── */
 .page {
-  max-width: 760px;
+  max-width: 768px;
   margin: 0 auto;
-  padding: 40px 24px 64px;
+  padding: 48px 24px 72px;
 }
 
-/* 页头： eyebrow / 标题 / 副标题 / 统计徽标的排版层次 */
+/* ── 页头 ────────────────────────────────────────────── */
 .page-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 32px;
+  gap: 24px;
+  margin-bottom: 40px;
 }
 
 .eyebrow {
-  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
   color: var(--color-accent);
   font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
   font-size: 11px;
-  letter-spacing: 0.22em;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+}
+
+.eyebrow-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow:
+    0 0 0 4px var(--color-accent-dim),
+    0 0 12px var(--color-accent);
 }
 
 .heading {
-  font-size: 32px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  background: linear-gradient(100deg, #f2f7ff, var(--color-accent));
+  font-size: clamp(28px, 5vw, 36px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  background: linear-gradient(105deg, #ffffff 10%, #bfe9f3 55%, var(--color-accent) 100%);
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
 .subtitle {
-  margin-top: 8px;
+  margin-top: 10px;
   color: var(--color-muted);
   font-size: 13px;
+  letter-spacing: 0.01em;
 }
 
+/* 统计徽标：进度环 + 百分比，不再是方块 */
 .stat {
   display: flex;
   flex: 0 0 auto;
-  align-items: baseline;
-  gap: 3px;
-  padding: 10px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface);
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px 8px 8px;
+  border: 1px solid var(--color-glass-border);
+  border-radius: 999px;
+  background: var(--color-glass);
+  box-shadow:
+    var(--shadow-card),
+    inset 0 1px 0 var(--color-inner-highlight);
+  backdrop-filter: blur(14px);
+}
+
+.stat-ring {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, var(--color-bg-card) 78%, transparent 79% 100%),
+    conic-gradient(
+      var(--color-accent) 0 calc(var(--progress, 0) * 1%),
+      var(--color-track) calc(var(--progress, 0) * 1%) 100%
+    );
+}
+
+.stat-ring span {
+  color: var(--color-text);
   font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
-}
-
-.stat strong {
-  color: var(--color-accent);
-  font-size: 22px;
-}
-
-.stat span {
-  color: var(--color-muted);
   font-size: 13px;
+  font-weight: 700;
 }
 
-.stat small {
-  margin-left: 6px;
+.stat-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+
+.stat-meta strong {
+  color: var(--color-accent);
+  font-size: 15px;
+}
+
+.stat-meta span {
   color: var(--color-faint);
-  font-size: 10px;
-  letter-spacing: 0.12em;
+  font-size: 11px;
 }
 
-/* 新建卡片：比条目更亮一层，强调"入口" */
+/* ── 新建卡片 ────────────────────────────────────────── */
 .composer {
-  margin-bottom: 28px;
-  padding: 20px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 14px;
-  background: linear-gradient(145deg, var(--color-surface-2), var(--color-surface));
-  box-shadow: var(--shadow-card);
+  position: relative;
+  margin-bottom: 32px;
+  padding: 24px;
+  border: 1px solid var(--color-glass-border);
+  border-radius: 18px;
+  background: var(--color-glass-strong);
+  box-shadow:
+    var(--shadow-card),
+    inset 0 1px 0 var(--color-inner-highlight);
+  backdrop-filter: blur(18px);
+  overflow: hidden;
+}
+
+.composer::before {
+  position: absolute;
+  top: 0;
+  right: 12%;
+  left: 12%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--color-accent-soft), transparent);
+  content: '';
 }
 
 .composer-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
+  gap: 10px;
+  margin-bottom: 16px;
   color: var(--color-text);
   font-size: 14px;
   font-weight: 600;
 }
 
 .composer-mark {
-  display: inline-flex;
-  width: 22px;
-  height: 22px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 1px solid var(--color-accent-muted);
+  border-radius: 7px;
   background: var(--color-accent-dim);
   color: var(--color-accent);
   font-size: 16px;
   line-height: 1;
+  box-shadow: 0 0 14px var(--color-accent-ring);
 }
 
 .composer-hint {
@@ -542,17 +611,18 @@ function onFormSubmit() {
 .field {
   display: block;
   width: 100%;
-  padding: 11px 14px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius);
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
   background: var(--color-control);
   color: var(--color-text);
   font: inherit;
   font-size: 16px;
+  box-shadow: inset 0 2px 6px rgb(0 0 0 / 22%);
   transition:
-    border-color 0.18s,
-    box-shadow 0.18s,
-    background-color 0.18s;
+    border-color 0.2s,
+    box-shadow 0.2s,
+    background-color 0.2s;
 }
 
 .field::placeholder {
@@ -560,33 +630,37 @@ function onFormSubmit() {
 }
 
 .field:hover {
-  border-color: var(--color-accent-muted);
+  border-color: var(--color-border-strong);
+  background: var(--color-control-hover);
 }
 
 .field:focus-visible {
   outline: none;
   border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px var(--color-accent-ring);
+  background: var(--color-control-hover);
+  box-shadow:
+    0 0 0 3px var(--color-accent-ring),
+    inset 0 1px 0 var(--color-inner-highlight);
 }
 
 .title-field {
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   font-weight: 500;
 }
 
 .body-field,
 .edit-field {
-  min-height: 80px;
+  min-height: 84px;
   resize: vertical;
-  line-height: 1.6;
+  line-height: 1.7;
 }
 
 .composer-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-top: 14px;
+  gap: 12px;
+  margin-top: 16px;
 }
 
 .composer-note {
@@ -599,51 +673,49 @@ function onFormSubmit() {
 }
 
 .add-button {
-  padding: 10px 20px;
+  padding: 11px 22px;
   font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
-.add-button:active:not(:disabled),
-.icon-button:active:not(:disabled),
-.filter-button:active,
-.expand-button:active {
-  transform: translateY(1px);
-}
-
+/* ── 工具条 ──────────────────────────────────────────── */
 .toolbar {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
 .filters {
   display: flex;
-  gap: 4px;
+  gap: 3px;
   padding: 4px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-surface);
+  border: 1px solid var(--color-glass-border);
+  border-radius: 11px;
+  background: var(--color-glass);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 20%);
+  backdrop-filter: blur(12px);
 }
 
 .filter-button {
-  padding: 6px 14px;
+  padding: 7px 14px;
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
   color: var(--color-muted);
   font-size: 13px;
   transition:
-    background-color 0.18s,
-    color 0.18s,
-    border-color 0.18s;
+    background-color 0.2s,
+    color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .filter-button:hover {
   color: var(--color-text);
-  background: var(--color-surface-2);
+  background: rgb(255 255 255 / 5%);
 }
 
 .filter-button.active {
@@ -651,6 +723,9 @@ function onFormSubmit() {
   background: var(--color-accent-dim);
   color: var(--color-accent);
   font-weight: 600;
+  box-shadow:
+    0 2px 12px var(--color-accent-ring),
+    inset 0 1px 0 var(--color-inner-highlight);
 }
 
 .filter-button:focus-visible,
@@ -662,14 +737,18 @@ function onFormSubmit() {
 }
 
 .keyword-input {
-  width: 210px;
-  padding: 9px 12px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius);
+  width: 220px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
   background: var(--color-control);
   color: var(--color-text);
   font: inherit;
   font-size: 16px;
+  box-shadow: inset 0 2px 6px rgb(0 0 0 / 22%);
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .keyword-input::placeholder {
@@ -682,88 +761,109 @@ function onFormSubmit() {
   box-shadow: 0 0 0 3px var(--color-accent-ring);
 }
 
+/* ── 状态区（加载 / 空 / 错误） ───────────────────────── */
 .status {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 48px 16px;
+  gap: 12px;
+  padding: 64px 16px;
   color: var(--color-muted);
 }
 
 .spinner {
-  width: 16px;
-  height: 16px;
-  border: 2px solid var(--color-border-strong);
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--color-track);
   border-top-color: var(--color-accent);
   border-radius: 50%;
+  box-shadow: 0 0 12px var(--color-accent-ring);
   animation: spin 0.8s linear infinite;
 }
 
 .state-card {
-  padding: 48px 20px;
+  padding: 56px 24px;
   border: 1px dashed var(--color-border-strong);
-  border-radius: 14px;
-  background: var(--color-surface);
+  border-radius: 18px;
+  background: var(--color-glass);
   color: var(--color-muted);
   text-align: center;
+  backdrop-filter: blur(10px);
 }
 
+/* ── 待办卡片 ────────────────────────────────────────── */
 .todo-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .todo-card {
+  position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 18px 20px;
-  border: 1px solid var(--color-border);
-  border-radius: 14px;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
+  gap: 14px;
+  padding: 20px 22px 18px;
+  border: 1px solid var(--color-glass-border);
+  border-radius: 16px;
+  background: var(--color-glass-strong);
+  box-shadow:
+    var(--shadow-card),
+    inset 0 1px 0 var(--color-inner-highlight);
+  backdrop-filter: blur(16px);
   transition:
-    border-color 0.2s,
-    transform 0.2s,
-    box-shadow 0.2s,
-    opacity 0.2s;
-  animation: card-enter 0.32s ease-out both;
+    border-color 0.22s,
+    transform 0.22s,
+    box-shadow 0.22s,
+    opacity 0.22s;
+  animation: card-enter 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
   animation-delay: var(--enter-delay, 0ms);
+  overflow: hidden;
+}
+
+.todo-card::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--color-accent), var(--color-accent-secondary));
+  content: '';
+  opacity: 0.75;
 }
 
 .todo-card:hover {
-  border-color: var(--color-border-strong);
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-hover);
+  border-color: var(--color-accent-muted);
+  transform: translateY(-3px);
+  box-shadow:
+    var(--shadow-hover),
+    inset 0 1px 0 var(--color-inner-highlight);
 }
 
-/* 有详情的卡片用更亮的背景和左侧强调条区分 */
 .todo-card.has-body {
-  background: linear-gradient(135deg, var(--color-surface-2), var(--color-surface));
-  border-left: 2px solid var(--color-accent-muted);
+  background: linear-gradient(135deg, var(--color-glass-accent), var(--color-glass-strong) 60%);
 }
 
 .todo-card.completed {
-  opacity: 0.7;
+  opacity: 0.66;
 }
 
 .todo-card.completed:hover {
-  opacity: 0.85;
+  opacity: 0.88;
 }
 
+/* 勾选框：圆形描边 -> 实心勾选 */
 .toggle {
   position: relative;
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   margin-top: 2px;
   cursor: pointer;
 }
@@ -779,24 +879,34 @@ function onFormSubmit() {
 
 .toggle-box {
   display: inline-flex;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-accent-muted);
-  border-radius: 6px;
+  border: 1.5px solid var(--color-accent-muted);
+  border-radius: 7px;
   background: var(--color-control);
   color: var(--color-on-accent);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1;
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 30%);
   transition:
-    background-color 0.18s,
-    box-shadow 0.18s;
+    background-color 0.2s,
+    box-shadow 0.2s,
+    transform 0.15s;
+}
+
+.toggle input:hover + .toggle-box {
+  border-color: var(--color-accent);
+  transform: scale(1.06);
 }
 
 .toggle input:checked + .toggle-box {
   border-color: var(--color-accent);
-  background: var(--color-accent);
+  background: linear-gradient(145deg, var(--color-accent), var(--color-accent-secondary));
+  box-shadow:
+    0 2px 14px var(--color-accent-ring),
+    inset 0 1px 0 var(--color-inner-highlight);
 }
 
 .toggle input:checked + .toggle-box::after {
@@ -815,15 +925,17 @@ function onFormSubmit() {
 
 .todo-title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  flex-wrap: wrap;
 }
 
 .todo-title {
-  font-size: 16px;
-  font-weight: 600;
   color: var(--color-text);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
@@ -833,20 +945,22 @@ function onFormSubmit() {
 }
 
 .badge {
-  padding: 2px 8px;
+  padding: 3px 9px;
   border: 1px solid var(--color-accent-muted);
   border-radius: 999px;
+  background: var(--color-accent-dim);
   color: var(--color-accent);
   font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
   font-size: 10px;
+  font-weight: 600;
   letter-spacing: 0.1em;
 }
 
 .todo-body-text {
-  margin-top: 8px;
+  margin-top: 10px;
   color: var(--color-muted-body);
   font-size: 14px;
-  line-height: 1.7;
+  line-height: 1.75;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -859,19 +973,20 @@ function onFormSubmit() {
 }
 
 .expand-button {
-  margin-top: 6px;
+  margin-top: 8px;
   padding: 2px 0;
   border: none;
   background: none;
   color: var(--color-accent);
   font-size: 12px;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-color: var(--color-accent-muted);
+  text-underline-offset: 4px;
 }
 
 .todo-time {
   display: block;
-  margin-top: 10px;
+  margin-top: 14px;
   color: var(--color-faint);
   font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
   font-size: 11px;
@@ -880,8 +995,8 @@ function onFormSubmit() {
 
 .edit-field {
   min-height: 0;
-  margin-bottom: 8px;
-  padding: 8px 10px;
+  margin-bottom: 10px;
+  padding: 9px 12px;
 }
 
 .edit-actions {
@@ -898,16 +1013,18 @@ function onFormSubmit() {
 
 .icon-button {
   flex: 0 0 auto;
-  padding: 6px 12px;
+  padding: 7px 13px;
   border: 1px solid var(--color-border-strong);
   border-radius: 8px;
-  background: var(--color-control);
+  background: linear-gradient(180deg, var(--color-control-hover), var(--color-control));
   color: var(--color-muted);
   font-size: 12px;
+  box-shadow: inset 0 1px 0 var(--color-inner-highlight);
   transition:
-    border-color 0.18s,
-    color 0.18s,
-    background-color 0.18s;
+    border-color 0.2s,
+    color 0.2s,
+    background-color 0.2s,
+    transform 0.12s;
 }
 
 .icon-button:hover:not(:disabled) {
@@ -915,13 +1032,19 @@ function onFormSubmit() {
   color: var(--color-text);
 }
 
+.icon-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
 .icon-button.primary {
   border-color: var(--color-accent-muted);
+  background: var(--color-accent-dim);
   color: var(--color-accent);
 }
 
 .icon-button.primary:hover:not(:disabled) {
-  background: var(--color-accent-dim);
+  background: var(--color-accent-dim-strong);
+  box-shadow: 0 0 14px var(--color-accent-ring);
 }
 
 .icon-button.danger:hover:not(:disabled) {
@@ -942,7 +1065,7 @@ function onFormSubmit() {
 }
 
 .message {
-  margin-top: 8px;
+  margin-top: 10px;
   font-size: 13px;
 }
 
@@ -951,15 +1074,15 @@ function onFormSubmit() {
 }
 
 .action-error {
-  margin-top: 12px;
-  padding: 10px 14px;
+  margin-top: 16px;
+  padding: 12px 16px;
   border: 1px solid var(--color-danger);
-  border-radius: var(--radius);
+  border-radius: 10px;
   background: var(--color-danger-dim);
 }
 
 .retry-button {
-  margin-top: 12px;
+  margin-top: 16px;
 }
 
 .sr-only {
@@ -974,14 +1097,20 @@ function onFormSubmit() {
   border: 0;
 }
 
+.add-button:active:not(:disabled),
+.filter-button:active,
+.expand-button:active {
+  transform: translateY(1px);
+}
+
 @keyframes card-enter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px) scale(0.99);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -993,19 +1122,21 @@ function onFormSubmit() {
 
 @media (max-width: 520px) {
   .page {
-    padding: 28px 16px 48px;
+    padding: 32px 16px 56px;
   }
 
   .page-head {
-    margin-bottom: 24px;
+    gap: 12px;
+    margin-bottom: 28px;
   }
 
-  .heading {
-    font-size: 26px;
+  .stat {
+    padding: 6px 12px 6px 6px;
   }
 
-  .subtitle {
-    font-size: 12px;
+  .stat-ring {
+    width: 36px;
+    height: 36px;
   }
 
   .toolbar {
@@ -1018,7 +1149,8 @@ function onFormSubmit() {
 
   .todo-card {
     flex-wrap: wrap;
-    padding: 14px 16px;
+    gap: 12px;
+    padding: 16px 18px 14px;
   }
 
   .item-actions {
@@ -1030,10 +1162,6 @@ function onFormSubmit() {
 @media (prefers-reduced-motion: reduce) {
   .todo-card {
     animation: none;
-  }
-
-  .spinner {
-    animation-duration: 1.6s;
   }
 }
 </style>
