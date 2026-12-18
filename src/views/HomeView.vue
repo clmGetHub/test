@@ -446,7 +446,7 @@ function onFormSubmit() {
 <style scoped>
 /* ── 页面骨架：8px 网格 ───────────────────────────────── */
 .page {
-  max-width: 768px;
+  max-width: 760px;
   margin: 0 auto;
   padding: 48px 24px 72px;
 }
@@ -457,19 +457,19 @@ function onFormSubmit() {
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  margin-bottom: 40px;
+  margin-bottom: 36px;
 }
 
 .eyebrow {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   color: var(--color-accent);
   font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.24em;
+  letter-spacing: 0.2em;
 }
 
 .eyebrow-dot {
@@ -477,52 +477,44 @@ function onFormSubmit() {
   height: 6px;
   border-radius: 50%;
   background: var(--color-accent);
-  box-shadow:
-    0 0 0 4px var(--color-accent-dim),
-    0 0 12px var(--color-accent);
 }
 
 .heading {
-  font-size: clamp(28px, 5vw, 36px);
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  color: var(--color-text);
+  font-family: 'Iowan Old Style', 'Palatino Linotype', 'Songti SC', Georgia, serif;
+  font-size: clamp(30px, 5vw, 38px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
   line-height: 1.2;
-  background: linear-gradient(105deg, #ffffff 10%, #bfe9f3 55%, var(--color-accent) 100%);
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
 }
 
 .subtitle {
   margin-top: 10px;
   color: var(--color-muted);
   font-size: 13px;
-  letter-spacing: 0.01em;
 }
 
-/* 统计徽标：进度环 + 百分比，不再是方块 */
+/* 统计徽标：进度环 + 百分比 */
 .stat {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 12px;
-  padding: 8px 16px 8px 8px;
-  border: 1px solid var(--color-glass-border);
+  gap: 10px;
+  padding: 8px 14px 8px 8px;
+  border: 1px solid var(--color-border);
   border-radius: 999px;
-  background: var(--color-glass);
-  box-shadow:
-    var(--shadow-card),
-    inset 0 1px 0 var(--color-inner-highlight);
-  backdrop-filter: blur(14px);
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-soft);
 }
 
 .stat-ring {
   display: grid;
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   place-items: center;
   border-radius: 50%;
   background:
-    radial-gradient(closest-side, var(--color-bg-card) 78%, transparent 79% 100%),
+    radial-gradient(closest-side, var(--color-surface-raised) 78%, transparent 79% 100%),
     conic-gradient(
       var(--color-accent) 0 calc(var(--progress, 0) * 1%),
       var(--color-track) calc(var(--progress, 0) * 1%) 100%
@@ -532,7 +524,7 @@ function onFormSubmit() {
 .stat-ring span {
   color: var(--color-text);
   font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -548,33 +540,15 @@ function onFormSubmit() {
 }
 
 .stat-meta span {
-  color: var(--color-faint);
+  color: var(--color-muted);
   font-size: 11px;
 }
 
 /* ── 新建卡片 ────────────────────────────────────────── */
 .composer {
-  position: relative;
   margin-bottom: 32px;
-  padding: 24px;
-  border: 1px solid var(--color-glass-border);
-  border-radius: 18px;
-  background: var(--color-glass-strong);
-  box-shadow:
-    var(--shadow-card),
-    inset 0 1px 0 var(--color-inner-highlight);
-  backdrop-filter: blur(18px);
-  overflow: hidden;
-}
-
-.composer::before {
-  position: absolute;
-  top: 0;
-  right: 12%;
-  left: 12%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--color-accent-soft), transparent);
-  content: '';
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--color-border);
 }
 
 .composer-head {
@@ -592,18 +566,16 @@ function onFormSubmit() {
   width: 24px;
   height: 24px;
   place-items: center;
-  border: 1px solid var(--color-accent-muted);
   border-radius: 7px;
-  background: var(--color-accent-dim);
-  color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
   font-size: 16px;
   line-height: 1;
-  box-shadow: 0 0 14px var(--color-accent-ring);
 }
 
 .composer-hint {
   margin-left: auto;
-  color: var(--color-faint);
+  color: var(--color-muted);
   font-size: 11px;
   font-weight: 400;
 }
@@ -612,17 +584,16 @@ function onFormSubmit() {
   display: block;
   width: 100%;
   padding: 12px 14px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: 10px;
-  background: var(--color-control);
+  background: var(--color-surface-input);
   color: var(--color-text);
   font: inherit;
   font-size: 16px;
-  box-shadow: inset 0 2px 6px rgb(0 0 0 / 22%);
   transition:
-    border-color 0.2s,
-    box-shadow 0.2s,
-    background-color 0.2s;
+    border-color 0.18s,
+    box-shadow 0.18s,
+    background-color 0.18s;
 }
 
 .field::placeholder {
@@ -630,17 +601,14 @@ function onFormSubmit() {
 }
 
 .field:hover {
-  border-color: var(--color-border-strong);
-  background: var(--color-control-hover);
+  border-color: var(--color-accent);
 }
 
 .field:focus-visible {
   outline: none;
   border-color: var(--color-accent);
-  background: var(--color-control-hover);
-  box-shadow:
-    0 0 0 3px var(--color-accent-ring),
-    inset 0 1px 0 var(--color-inner-highlight);
+  background: var(--color-surface-input);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
 }
 
 .title-field {
@@ -664,7 +632,7 @@ function onFormSubmit() {
 }
 
 .composer-note {
-  color: var(--color-faint);
+  color: var(--color-muted);
   font-size: 11px;
 }
 
@@ -675,7 +643,6 @@ function onFormSubmit() {
 .add-button {
   padding: 11px 22px;
   font-weight: 600;
-  letter-spacing: 0.02em;
 }
 
 /* ── 工具条 ──────────────────────────────────────────── */
@@ -690,13 +657,7 @@ function onFormSubmit() {
 
 .filters {
   display: flex;
-  gap: 3px;
-  padding: 4px;
-  border: 1px solid var(--color-glass-border);
-  border-radius: 11px;
-  background: var(--color-glass);
-  box-shadow: inset 0 1px 3px rgb(0 0 0 / 20%);
-  backdrop-filter: blur(12px);
+  gap: 4px;
 }
 
 .filter-button {
@@ -707,61 +668,47 @@ function onFormSubmit() {
   color: var(--color-muted);
   font-size: 13px;
   transition:
-    background-color 0.2s,
-    color 0.2s,
-    border-color 0.2s,
-    box-shadow 0.2s;
+    background-color 0.18s,
+    color 0.18s;
 }
 
 .filter-button:hover {
   color: var(--color-text);
-  background: rgb(255 255 255 / 5%);
+  background: var(--color-surface-hover);
 }
 
 .filter-button.active {
-  border-color: var(--color-accent-muted);
-  background: var(--color-accent-dim);
-  color: var(--color-accent);
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-hover);
+  color: var(--color-accent-strong);
   font-weight: 600;
-  box-shadow:
-    0 2px 12px var(--color-accent-ring),
-    inset 0 1px 0 var(--color-inner-highlight);
 }
 
 .filter-button:focus-visible,
 .icon-button:focus-visible,
 .expand-button:focus-visible,
-.retry-button:focus-visible {
+.retry-button:focus-visible,
+.keyword-input:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px var(--color-accent-ring);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
 }
 
 .keyword-input {
   width: 220px;
   padding: 10px 14px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: 10px;
-  background: var(--color-control);
+  background: var(--color-surface-input);
   color: var(--color-text);
   font: inherit;
   font-size: 16px;
-  box-shadow: inset 0 2px 6px rgb(0 0 0 / 22%);
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
 }
 
 .keyword-input::placeholder {
   color: var(--color-faint);
 }
 
-.keyword-input:focus-visible {
-  outline: none;
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px var(--color-accent-ring);
-}
-
-/* ── 状态区（加载 / 空 / 错误） ───────────────────────── */
+/* ── 状态区 ──────────────────────────────────────────── */
 .status {
   display: flex;
   align-items: center;
@@ -777,25 +724,23 @@ function onFormSubmit() {
   border: 2px solid var(--color-track);
   border-top-color: var(--color-accent);
   border-radius: 50%;
-  box-shadow: 0 0 12px var(--color-accent-ring);
   animation: spin 0.8s linear infinite;
 }
 
 .state-card {
   padding: 56px 24px;
   border: 1px dashed var(--color-border-strong);
-  border-radius: 18px;
-  background: var(--color-glass);
+  border-radius: 16px;
+  background: var(--color-surface);
   color: var(--color-muted);
   text-align: center;
-  backdrop-filter: blur(10px);
 }
 
 /* ── 待办卡片 ────────────────────────────────────────── */
 .todo-list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -806,56 +751,39 @@ function onFormSubmit() {
   display: flex;
   align-items: flex-start;
   gap: 14px;
-  padding: 20px 22px 18px;
-  border: 1px solid var(--color-glass-border);
-  border-radius: 16px;
-  background: var(--color-glass-strong);
-  box-shadow:
-    var(--shadow-card),
-    inset 0 1px 0 var(--color-inner-highlight);
-  backdrop-filter: blur(16px);
+  padding: 18px 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-soft);
   transition:
-    border-color 0.22s,
-    transform 0.22s,
-    box-shadow 0.22s,
-    opacity 0.22s;
-  animation: card-enter 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+    border-color 0.2s,
+    transform 0.2s,
+    box-shadow 0.2s,
+    opacity 0.2s;
+  animation: card-enter 0.34s ease-out both;
   animation-delay: var(--enter-delay, 0ms);
-  overflow: hidden;
-}
-
-.todo-card::before {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 3px;
-  background: linear-gradient(180deg, var(--color-accent), var(--color-accent-secondary));
-  content: '';
-  opacity: 0.75;
 }
 
 .todo-card:hover {
-  border-color: var(--color-accent-muted);
-  transform: translateY(-3px);
-  box-shadow:
-    var(--shadow-hover),
-    inset 0 1px 0 var(--color-inner-highlight);
+  border-color: var(--color-border-strong);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover);
 }
 
 .todo-card.has-body {
-  background: linear-gradient(135deg, var(--color-glass-accent), var(--color-glass-strong) 60%);
+  border-left: 3px solid var(--color-accent);
 }
 
 .todo-card.completed {
-  opacity: 0.66;
+  opacity: 0.62;
 }
 
 .todo-card.completed:hover {
-  opacity: 0.88;
+  opacity: 0.85;
 }
 
-/* 勾选框：圆形描边 -> 实心勾选 */
+/* 勾选框：圆角方框，勾选后赤陶实心 */
 .toggle {
   position: relative;
   display: inline-flex;
@@ -883,16 +811,15 @@ function onFormSubmit() {
   height: 22px;
   align-items: center;
   justify-content: center;
-  border: 1.5px solid var(--color-accent-muted);
-  border-radius: 7px;
-  background: var(--color-control);
-  color: var(--color-on-accent);
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 6px;
+  background: var(--color-surface-input);
+  color: #fff;
   font-size: 13px;
   line-height: 1;
-  box-shadow: inset 0 1px 3px rgb(0 0 0 / 30%);
   transition:
-    background-color 0.2s,
-    box-shadow 0.2s,
+    background-color 0.18s,
+    border-color 0.18s,
     transform 0.15s;
 }
 
@@ -902,11 +829,8 @@ function onFormSubmit() {
 }
 
 .toggle input:checked + .toggle-box {
-  border-color: var(--color-accent);
-  background: linear-gradient(145deg, var(--color-accent), var(--color-accent-secondary));
-  box-shadow:
-    0 2px 14px var(--color-accent-ring),
-    inset 0 1px 0 var(--color-inner-highlight);
+  border-color: var(--color-accent-strong);
+  background: var(--color-accent-strong);
 }
 
 .toggle input:checked + .toggle-box::after {
@@ -915,7 +839,7 @@ function onFormSubmit() {
 }
 
 .toggle input:focus-visible + .toggle-box {
-  box-shadow: 0 0 0 3px var(--color-accent-ring);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
 }
 
 .todo-body {
@@ -933,9 +857,8 @@ function onFormSubmit() {
 .todo-title {
   color: var(--color-text);
   font-size: 16px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  line-height: 1.45;
+  font-weight: 600;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
@@ -945,19 +868,18 @@ function onFormSubmit() {
 }
 
 .badge {
-  padding: 3px 9px;
-  border: 1px solid var(--color-accent-muted);
+  padding: 2px 8px;
   border-radius: 999px;
-  background: var(--color-accent-dim);
-  color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
   font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
   font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
 }
 
 .todo-body-text {
-  margin-top: 10px;
+  margin-top: 8px;
   color: var(--color-muted-body);
   font-size: 14px;
   line-height: 1.75;
@@ -973,20 +895,19 @@ function onFormSubmit() {
 }
 
 .expand-button {
-  margin-top: 8px;
+  margin-top: 6px;
   padding: 2px 0;
   border: none;
   background: none;
-  color: var(--color-accent);
+  color: var(--color-accent-strong);
   font-size: 12px;
   text-decoration: underline;
-  text-decoration-color: var(--color-accent-muted);
-  text-underline-offset: 4px;
+  text-underline-offset: 3px;
 }
 
 .todo-time {
   display: block;
-  margin-top: 14px;
+  margin-top: 12px;
   color: var(--color-faint);
   font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
   font-size: 11px;
@@ -1013,38 +934,32 @@ function onFormSubmit() {
 
 .icon-button {
   flex: 0 0 auto;
-  padding: 7px 13px;
+  padding: 6px 12px;
   border: 1px solid var(--color-border-strong);
   border-radius: 8px;
-  background: linear-gradient(180deg, var(--color-control-hover), var(--color-control));
+  background: var(--color-surface);
   color: var(--color-muted);
   font-size: 12px;
-  box-shadow: inset 0 1px 0 var(--color-inner-highlight);
   transition:
-    border-color 0.2s,
-    color 0.2s,
-    background-color 0.2s,
-    transform 0.12s;
+    border-color 0.18s,
+    color 0.18s,
+    background-color 0.18s;
 }
 
 .icon-button:hover:not(:disabled) {
-  border-color: var(--color-accent-muted);
+  border-color: var(--color-accent);
   color: var(--color-text);
-}
-
-.icon-button:active:not(:disabled) {
-  transform: translateY(1px);
+  background: var(--color-surface-hover);
 }
 
 .icon-button.primary {
-  border-color: var(--color-accent-muted);
-  background: var(--color-accent-dim);
-  color: var(--color-accent);
+  border-color: var(--color-accent-strong);
+  background: var(--color-accent-strong);
+  color: #fff;
 }
 
 .icon-button.primary:hover:not(:disabled) {
-  background: var(--color-accent-dim-strong);
-  box-shadow: 0 0 14px var(--color-accent-ring);
+  filter: brightness(0.94);
 }
 
 .icon-button.danger:hover:not(:disabled) {
@@ -1078,7 +993,7 @@ function onFormSubmit() {
   padding: 12px 16px;
   border: 1px solid var(--color-danger);
   border-radius: 10px;
-  background: var(--color-danger-dim);
+  background: var(--color-danger-soft);
 }
 
 .retry-button {
@@ -1099,18 +1014,19 @@ function onFormSubmit() {
 
 .add-button:active:not(:disabled),
 .filter-button:active,
-.expand-button:active {
+.expand-button:active,
+.icon-button:active:not(:disabled) {
   transform: translateY(1px);
 }
 
 @keyframes card-enter {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.99);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 

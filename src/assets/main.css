@@ -1,44 +1,33 @@
 /* 全局样式与设计变量。组件内的样式写在各自的 <style scoped> 里 */
 
 :root {
-  /* 深灰蓝分层底 + 青/蓝紫点缀，减少死黑 */
-  --color-bg: #0d1422;
-  --color-bg-card: #141d2e;
-  --color-glass: rgb(24 34 53 / 72%);
-  --color-glass-strong: rgb(24 34 53 / 88%);
-  --color-glass-accent: rgb(30 46 68 / 92%);
-  --color-glass-border: rgb(148 180 220 / 16%);
-  --color-control: #0f1828;
-  --color-control-hover: #152137;
-  --color-inner-highlight: rgb(255 255 255 / 7%);
+  /* 温暖纸质风：米白暖底 + 柔和卡片，赤陶与墨绿低饱和点缀 */
+  --color-bg: #f7f4ee;
+  --color-surface: #f2eee6;
+  --color-surface-raised: #fffdf9;
+  --color-surface-hover: #ece6db;
+  --color-surface-input: #fffefc;
+  --color-text: #2b2621;
+  --color-muted: #6b6258;
+  --color-muted-body: #544c43;
+  --color-faint: #73695e;
+  --color-border: #ddd6cc;
+  --color-border-strong: #c3b9aa;
+  --color-track: #e4ddd2;
 
-  --color-text: #f2f7ff;
-  --color-muted: #b4c4da;
-  --color-muted-body: #cfdcec;
-  --color-faint: #9bb0cc;
-  --color-border: #2b3d57;
-  --color-border-strong: #3b5475;
-
-  --color-accent: #5ee6f2;
-  --color-accent-secondary: #6aa8ff;
-  --color-accent-muted: #47b8c9;
-  --color-accent-soft: rgb(94 230 242 / 55%);
-  --color-accent-dim: rgb(94 230 242 / 12%);
-  --color-accent-dim-strong: rgb(94 230 242 / 20%);
-  --color-accent-ring: rgb(94 230 242 / 34%);
-  --color-on-accent: #062431;
-  --color-track: #2a3a52;
-
-  --color-danger: #ff9fb0;
-  --color-danger-dim: rgb(255 159 176 / 10%);
+  --color-accent: #9c4f36;
+  --color-accent-strong: #8a4129;
+  --color-accent-soft: #f6e5dd;
+  --color-focus-ring: rgb(181 101 74 / 32%);
+  --color-danger: #b23a48;
+  --color-danger-soft: #fbeaec;
 
   --radius: 10px;
-  --shadow-card:
-    0 1px 1px rgb(0 0 0 / 12%), 0 12px 32px rgb(0 0 0 / 28%), inset 0 1px 0 rgb(255 255 255 / 4%);
-  --shadow-hover: 0 16px 40px rgb(94 230 242 / 12%), 0 4px 12px rgb(0 0 0 / 22%);
-  --container-width: 768px;
+  --shadow-soft: 0 1px 2px rgb(63 50 35 / 5%), 0 6px 18px rgb(63 50 35 / 6%);
+  --shadow-hover: 0 8px 24px rgb(63 50 35 / 10%);
+  --container-width: 760px;
 
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 *,
@@ -56,19 +45,17 @@ body {
   margin: 0;
   color: var(--color-text);
   background-color: var(--color-bg);
-  /* 分层渐变 + 环境光晕 + 极淡网格，纯 CSS，无图片 */
+  /* 极淡的纸张纹理：两层柔和光斑 + 细网格，纯 CSS */
   background-image:
-    radial-gradient(ellipse 70% 50% at 12% -8%, rgb(94 230 242 / 13%), transparent 70%),
-    radial-gradient(ellipse 55% 45% at 92% 4%, rgb(106 168 255 / 12%), transparent 68%),
-    radial-gradient(ellipse 80% 40% at 50% 100%, rgb(38 58 88 / 35%), transparent 70%),
-    linear-gradient(rgb(255 255 255 / 2.5%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 2.5%) 1px, transparent 1px);
+    radial-gradient(ellipse 65% 45% at 10% -5%, rgb(255 255 255 / 85%), transparent 70%),
+    radial-gradient(ellipse 55% 40% at 95% 8%, rgb(226 214 193 / 35%), transparent 70%),
+    linear-gradient(rgb(90 75 55 / 2.5%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(90 75 55 / 2.5%) 1px, transparent 1px);
   background-size:
     auto,
     auto,
-    auto,
-    48px 48px,
-    48px 48px;
+    32px 32px,
+    32px 32px;
   background-attachment: fixed;
   font-family:
     system-ui,
@@ -101,12 +88,12 @@ p {
 }
 
 a {
-  color: var(--color-accent);
+  color: var(--color-accent-strong);
   text-decoration: none;
 }
 
 a:hover {
-  color: #9af2fb;
+  color: var(--color-accent);
 }
 
 button {
@@ -121,7 +108,7 @@ button {
   padding: 0 20px;
 }
 
-/* 渐变主按钮：玻璃质感 + 悬停光效 */
+/* 主按钮：赤陶色，按压与焦点有反馈 */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -130,22 +117,19 @@ button {
   padding: 10px 18px;
   border: 1px solid var(--color-border-strong);
   border-radius: 9px;
-  background: linear-gradient(180deg, var(--color-control-hover), var(--color-control));
+  background: var(--color-surface-raised);
   color: var(--color-text);
   font-size: 13px;
-  box-shadow: inset 0 1px 0 var(--color-inner-highlight);
   transition:
-    border-color 0.2s,
-    background-color 0.2s,
-    box-shadow 0.2s,
+    border-color 0.18s,
+    background-color 0.18s,
+    box-shadow 0.18s,
     transform 0.12s;
 }
 
 .btn:hover:not(:disabled) {
-  border-color: var(--color-accent-muted);
-  box-shadow:
-    0 0 16px var(--color-accent-ring),
-    inset 0 1px 0 var(--color-inner-highlight);
+  border-color: var(--color-accent);
+  background: var(--color-surface-hover);
 }
 
 .btn:active:not(:disabled) {
@@ -154,23 +138,17 @@ button {
 
 .btn:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px var(--color-accent-ring);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
 }
 
 .btn-primary {
-  border-color: var(--color-accent);
-  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-secondary));
-  color: var(--color-on-accent);
-  font-weight: 700;
-  box-shadow:
-    0 4px 18px var(--color-accent-ring),
-    inset 0 1px 0 rgb(255 255 255 / 35%);
+  border-color: var(--color-accent-strong);
+  background: var(--color-accent-strong);
+  color: #fff;
+  font-weight: 600;
 }
 
 .btn-primary:hover:not(:disabled) {
-  border-color: #9af2fb;
-  background: linear-gradient(135deg, #8af2fb, #8ab8ff);
-  box-shadow:
-    0 6px 24px var(--color-accent-ring),
-    inset 0 1px 0 rgb(255 255 255 / 45%);
+  border-color: var(--color-accent-strong);
+  background: var(--color-accent);
 }
