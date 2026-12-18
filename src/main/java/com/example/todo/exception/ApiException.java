@@ -1,0 +1,40 @@
+package com.example.todo.exception;
+
+import java.io.Serial;
+import org.springframework.http.HttpStatus;
+
+/**
+ * 业务异常，携带契约规定的 HTTP 状态码和错误码。
+ */
+public class ApiException extends RuntimeException {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    public static final String NOT_FOUND_MESSAGE = "请求的路径或方法不存在";
+
+    private final HttpStatus status;
+    private final ApiErrorCode code;
+
+    public ApiException(HttpStatus status, ApiErrorCode code, String message) {
+        super(message);
+        this.status = status;
+        this.code = code;
+    }
+
+    public HttpStatus getStatus() {
+        return status;
+    }
+
+    public ApiErrorCode getCode() {
+        return code;
+    }
+
+    public static ApiException invalidJson(String message) {
+        return new ApiException(HttpStatus.BAD_REQUEST, ApiErrorCode.INVALID_JSON, message);
+    }
+
+    public static ApiException invalidTitle(String message) {
+        return new ApiException(HttpStatus.BAD_REQUEST, ApiErrorCode.INVALID_TITLE, message);
+    }
+}

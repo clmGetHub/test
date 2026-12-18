@@ -1,0 +1,351 @@
+package com.example.todo.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.example.todo.common.ApiJson;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 通过真实的 HTTP 请求验证两个接口的行为。
+ * <p>
+ * 存储是进程内单例，测试之间共享，所以断言都相对于"本次操作之前"的列表。
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class TodoControllerTest {
+
+    private static final String JSON = "application/json";
+    private static final String TODOS = "/api/todos";
+    private static final String EMOJI = "😀";
+    private static final Pattern CREATED_AT =
+            Pattern.compile("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$");
+
+    private final HttpClient http = HttpClient.newHttpClient();
+    private final JsonMapper mapper = JsonMapper.builder().build();
+
+    @LocalServerPort
+    private int port;
+
+    // ---------- 列表 ----------
+
+    @Test
+    void listReturnsTodosInDescendingIdOrder() throws Exception {
+        postTitle("第一条");
+        postTitle("第二条");
+        postTitle("第三条");
+
+        HttpResponse<String> response = get(TODOS);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertJsonContentType(response);
+        JsonNode list = mapper.readTree(response.body());
+        assertThat(list.isArray()).isTrue();
+        List<Long> ids = ids(list);
+        assertThat(ids).isSortedAccordingTo((a, b) -> Long.compare(b, a));
+        assertThat(list.get(0).get("title").asString()).isEqualTo("第三条");
+        assertThat(list.get(1).get("title").asString()).isEqualTo("第二条");
+        assertThat(list.get(2).get("title").asString()).isEqualTo("第一条");
+        for (JsonNode todo : list) {
+            assertTodoShape(todo);
+        }
+    }
+
+    @Test
+    void createReturns201WithTheNewTodoAtTheTopOfTheList() throws Exception {
+        long previousMaxId = ids(mapper.readTree(get(TODOS).body())).stream()
+                .mapToLong(Long::longValue).max().orElse(0L);
+
+        HttpResponse<String> created = postTitle("买牛奶");
+
+        assertThat(created.statusCode()).isEqualTo(201);
+        assertJsonContentType(created);
+        JsonNode todo = mapper.readTree(created.body());
+        assertTodoShape(todo);
+        assertThat(todo.get("id").longValue()).isEqualTo(previousMaxId + 1);
+        assertThat(todo.get("title").asString()).isEqualTo("买牛奶");
+        assertThat(todo.get("createdAt").asString()).matches(CREATED_AT);
+
+        JsonNode list = mapper.readTree(get(TODOS).body());
+        assertThat(list.get(0).get("id").longValue()).isEqualTo(previousMaxId + 1);
+        assertThat(list.get(0).get("title").asString()).isEqualTo("买牛奶");
+    }
+
+    @Test
+    void createdAtIsCloseToNow() throws Exception {
+        long before = System.currentTimeMillis();
+        HttpResponse<String> created = postTitle("对时");
+        long after = System.currentTimeMillis();
+
+        String createdAt = mapper.readTree(created.body()).get("createdAt").asString();
+        long millis = Instant.parse(createdAt).toEpochMilli();
+        assertThat(millis).isBetween(before - 1000, after + 1000);
+    }
+
+    // ---------- title 校验 ----------
+
+    @Test
+    void createStoresTheTitleWithoutSurroundingWhitespace() throws Exception {
+        JsonNode todo = mapper.readTree(postTitle("  \t 买牛奶 \n ").body());
+
+        assertThat(todo.get("title").asString()).isEqualTo("买牛奶");
+    }
+
+    @Test
+    void createTrimsWhitespaceTheWayJavaScriptDoes() throws Exception {
+        // U+00A0、U+FEFF、U+2028、U+2029 在 JS 的 trim 字符集里。
+        String surrounded = " ﻿  买牛奶  ﻿ ";
+
+        JsonNode todo = mapper.readTree(postTitle(surrounded).body());
+
+        assertThat(todo.get("title").asString()).isEqualTo("买牛奶");
+    }
+
+    @Test
+    void createDoesNotTrimCharactersOutsideTheJavaScriptWhitespaceSet() throws Exception {
+        // U+001C–U+001F 不在 JS 的 trim 字符集里，不应被去掉。
+        String title = "\u001C\u001D\u001E\u001F";
+
+        HttpResponse<String> created = postTitle(title);
+
+        assertThat(created.statusCode()).isEqualTo(201);
+        assertThat(mapper.readTree(created.body()).get("title").asString()).isEqualTo(title);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", " ", "   ", "\t", "\n", "\r\n", " \t\r\n ",
+            " ", "﻿", "  " })
+    void createRejectsBlankTitle(String title) throws Exception {
+        assertRejectedWithoutAdding(INVALID_TITLE, () -> postTitle(title));
+    }
+
+    @Test
+    void createAcceptsTitleOf200CodePointsAndRejects201() throws Exception {
+        postTitle("a".repeat(200));
+
+        assertRejectedWithoutAdding(INVALID_TITLE, () -> postTitle("a".repeat(201)));
+    }
+
+    @Test
+    void createCountsLengthByCodePointNotByUtf16Unit() throws Exception {
+        // 每个表情是 1 个码点、2 个 UTF-16 单元。
+        HttpResponse<String> created = postTitle(EMOJI.repeat(200));
+        assertThat(created.statusCode()).isEqualTo(201);
+
+        assertRejectedWithoutAdding(INVALID_TITLE, () -> postTitle(EMOJI.repeat(201)));
+    }
+
+    @Test
+    void createRejectsTitleThatIsTooLongAfterTrimming() throws Exception {
+        // U+001C 不算空白，不会被去掉，所以去空白后是 201 个码点。
+        assertRejectedWithoutAdding(INVALID_TITLE, () -> postTitle("\u001C" + "a".repeat(200)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{}", "{\"title\":null}", "{\"title\":123}", "{\"title\":true}",
+            "{\"title\":[\"买牛奶\"]}", "{\"title\":{\"text\":\"买牛奶\"}}", "[]", "\"买牛奶\"", "null" })
+    void createRejectsMissingOrNonStringTitle(String body) throws Exception {
+        assertRejectedWithoutAdding(INVALID_TITLE, () -> post(JSON, body));
+    }
+
+    @Test
+    void createIgnoresUnknownFields() throws Exception {
+        String body = "{\"title\":\"寄快递\",\"id\":999,\"done\":false,\"extra\":{\"a\":[1,2]}}";
+
+        HttpResponse<String> created = post(JSON, body);
+
+        assertThat(created.statusCode()).isEqualTo(201);
+        JsonNode todo = mapper.readTree(created.body());
+        assertTodoShape(todo);
+        assertThat(todo.get("id").longValue()).isNotEqualTo(999);
+        assertThat(todo.get("title").asString()).isEqualTo("寄快递");
+    }
+
+    // ---------- 请求体与 Content-Type ----------
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{", "", "{\"title\":}", "{\"title\":\"a\"", "title=买牛奶",
+            "{\"title\":\"a\"} {\"title\":\"b\"}", "{\"title\":\"a\"},", "{'title':'a'}" })
+    void createRejectsInvalidJson(String body) throws Exception {
+        assertRejectedWithoutAdding(INVALID_JSON, () -> post(JSON, body));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "text/plain", "application/x-www-form-urlencoded", "application/xml",
+            "application/jsonx", "application/vnd.api+json", "not a media type", "" })
+    void createRejectsContentTypeThatIsNotApplicationJson(String contentType) throws Exception {
+        assertRejectedWithoutAdding(INVALID_JSON, () -> post(contentType, "{\"title\":\"买牛奶\"}"));
+    }
+
+    @Test
+    void createRejectsRequestWithoutContentType() throws Exception {
+        assertRejectedWithoutAdding(INVALID_JSON, () -> post(null, "{\"title\":\"买牛奶\"}"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "application/json", "application/json; charset=utf-8",
+            "application/json;charset=UTF-8", "APPLICATION/JSON" })
+    void createAcceptsApplicationJsonContentType(String contentType) throws Exception {
+        HttpResponse<String> created = post(contentType, "{\"title\":\"买牛奶\"}");
+
+        assertThat(created.statusCode()).isEqualTo(201);
+    }
+
+    // ---------- 404 ----------
+
+    @ParameterizedTest
+    @ValueSource(strings = { "/api/todos/1", "/api/todos/", "/api/todo", "/api", "/", "/api/todos/1/2",
+            "/API/TODOS" })
+    void unknownPathReturns404NotFound(String path) throws Exception {
+        assertNotFound(get(path));
+        assertNotFound(post(JSON, "{\"title\":\"买牛奶\"}", path));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "PUT", "DELETE", "PATCH", "OPTIONS", "TRACE" })
+    void unsupportedMethodReturns404NotFound(String method) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url(TODOS)))
+                .method(method, HttpRequest.BodyPublishers.noBody())
+                .build();
+        HttpResponse<String> response =
+                http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+
+        assertNotFound(response);
+    }
+
+    // ---------- 并发 ----------
+
+    @Test
+    void concurrentCreatesGetUniqueIdsAndNoneIsLost() throws Exception {
+        int count = 60;
+        List<Long> before = ids(mapper.readTree(get(TODOS).body()));
+
+        List<Long> createdIds = new ArrayList<>();
+        try (ExecutorService executor = Executors.newFixedThreadPool(16)) {
+            List<Callable<HttpResponse<String>>> tasks = new ArrayList<>();
+            for (int i = 0; i < count; i++) {
+                int index = i;
+                tasks.add(() -> postTitle("并发 " + index));
+            }
+            for (Future<HttpResponse<String>> future : executor.invokeAll(tasks)) {
+                HttpResponse<String> response = future.get();
+                assertThat(response.statusCode()).isEqualTo(201);
+                createdIds.add(mapper.readTree(response.body()).get("id").longValue());
+            }
+        }
+
+        Set<Long> unique = new HashSet<>(createdIds);
+        assertThat(unique).hasSize(count);
+        List<Long> after = ids(mapper.readTree(get(TODOS).body()));
+        assertThat(after).hasSize(before.size() + count);
+        assertThat(after).containsAll(unique);
+        assertThat(after).isSortedAccordingTo((a, b) -> Long.compare(b, a));
+    }
+
+    // ---------- 辅助 ----------
+
+    private static final String INVALID_TITLE = "INVALID_TITLE";
+    private static final String INVALID_JSON = "INVALID_JSON";
+    private static final String NOT_FOUND = "NOT_FOUND";
+
+    private String url(String path) {
+        return "http://localhost:" + port + path;
+    }
+
+    private HttpResponse<String> get(String path) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url(path))).GET().build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    private HttpResponse<String> postTitle(String title) throws Exception {
+        return post(JSON, mapper.writeValueAsString(Map.of("title", title)));
+    }
+
+    private HttpResponse<String> post(String contentType, String body) throws Exception {
+        return post(contentType, body, TODOS);
+    }
+
+    private HttpResponse<String> post(String contentType, String body, String path) throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url(path)));
+        if (contentType != null) {
+            builder.header("Content-Type", contentType);
+        }
+        HttpRequest request = builder
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body.getBytes(StandardCharsets.UTF_8)))
+                .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    private interface Request {
+        HttpResponse<String> send() throws Exception;
+    }
+
+    /** 断言请求以 400 和指定的错误码被拒绝，并且列表没有因此多出条目。 */
+    private void assertRejectedWithoutAdding(String expectedCode, Request request) throws Exception {
+        List<Long> before = ids(mapper.readTree(get(TODOS).body()));
+
+        HttpResponse<String> response = request.send();
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertError(response, expectedCode);
+        assertThat(ids(mapper.readTree(get(TODOS).body()))).isEqualTo(before);
+    }
+
+    private void assertNotFound(HttpResponse<String> response) {
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertError(response, NOT_FOUND);
+    }
+
+    private void assertError(HttpResponse<String> response, String expectedCode) {
+        assertJsonContentType(response);
+        JsonNode json = mapper.readTree(response.body());
+        assertThat(json.size()).isEqualTo(1);
+        JsonNode error = json.get("error");
+        assertThat(error).isNotNull();
+        assertThat(error.size()).isEqualTo(2);
+        assertThat(error.get("code").asString()).isEqualTo(expectedCode);
+        assertThat(error.get("message").asString()).isNotBlank();
+    }
+
+    private void assertJsonContentType(HttpResponse<String> response) {
+        assertThat(response.headers().firstValue("Content-Type").orElse(""))
+                .isEqualTo(ApiJson.CONTENT_TYPE);
+    }
+
+    private void assertTodoShape(JsonNode todo) {
+        assertThat(todo.isObject()).isTrue();
+        assertThat(todo.size()).isEqualTo(3);
+        assertThat(todo.has("id")).isTrue();
+        assertThat(todo.has("title")).isTrue();
+        assertThat(todo.has("createdAt")).isTrue();
+        assertThat(todo.get("createdAt").asString()).matches(CREATED_AT);
+    }
+
+    private static List<Long> ids(JsonNode list) {
+        List<Long> ids = new ArrayList<>();
+        for (JsonNode todo : list) {
+            ids.add(todo.get("id").longValue());
+        }
+        return ids;
+    }
+}
