@@ -4,10 +4,11 @@ import { storeToRefs } from 'pinia'
 
 import { getErrorMessage } from '@/api/errors'
 import { useTodosStore } from '@/stores/todos'
+import type { Todo } from '@/types'
 import { validateTitle } from '@/validation'
 
 const store = useTodosStore()
-const { todos, loadState, loadError } = storeToRefs(store)
+const { todos, loadState, loadError, deletingIds } = storeToRefs(store)
 
 const title = ref('')
 const submitting = ref(false)
@@ -15,6 +16,8 @@ const submitting = ref(false)
 const validationError = ref<string | null>(null)
 const submitError = ref<string | null>(null)
 const formError = computed(() => validationError.value ?? submitError.value)
+// 删除失败的提示，展示在列表下方
+const deleteError = ref<string | null>(null)
 
 onMounted(() => {
   void store.load()
@@ -23,6 +26,19 @@ onMounted(() => {
 function clearMessages() {
   validationError.value = null
   submitError.value = null
+}
+
+async function onDelete(todo: Todo) {
+  if (deletingIds.value.has(todo.id)) return
+
+  // 上一次删除的提示在新操作开始时清掉
+  deleteError.value = null
+  try {
+    await store.remove(todo.id)
+  } catch (e) {
+    // 失败时列表保持不变
+    deleteError.value = getErrorMessage(e)
+  }
 }
 
 async function onSubmit() {
@@ -129,12 +145,26 @@ function onFormSubmit() {
     </form>
 
     <p v-if="todos.length === 0" class="empty">暂无待办</p>
-    <ul v-else class="todo-list">
-      <li v-for="todo in todos" :key="todo.id" class="todo-item">
-        <p class="todo-title">{{ todo.title }}</p>
-        <time class="todo-time" :datetime="todo.createdAt">{{ todo.createdAt }}</time>
-      </li>
-    </ul>
+    <template v-else>
+      <ul class="todo-list">
+        <li v-for="todo in todos" :key="todo.id" class="todo-item">
+          <div class="todo-body">
+            <p class="todo-title">{{ todo.title }}</p>
+            <time class="todo-time" :datetime="todo.createdAt">{{ todo.createdAt }}</time>
+          </div>
+          <button
+            class="delete-button"
+            type="button"
+            :aria-label="`删除待办：${todo.title}`"
+            :disabled="deletingIds.has(todo.id)"
+            @click="onDelete(todo)"
+          >
+            删除
+          </button>
+        </li>
+      </ul>
+      <p v-if="deleteError" class="message message-error" role="alert">{{ deleteError }}</p>
+    </template>
   </template>
 </template>
 
@@ -222,10 +252,43 @@ function onFormSubmit() {
 }
 
 .todo-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   padding: 12px 14px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface);
+}
+
+.todo-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.delete-button {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.delete-button:hover {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
+.delete-button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.delete-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .todo-title {

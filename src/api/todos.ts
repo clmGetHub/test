@@ -1,7 +1,7 @@
 import { ApiError, http } from '@/api/client'
 import type { Todo } from '@/types'
 
-// 《接口契约.md》第 2、3 节：两个接口都在 /api 下，client 的 baseURL 已经是 /api，这里只写相对路径。
+// 《接口契约.md》第 2、3、4 节：三个接口都在 /api 下，client 的 baseURL 已经是 /api，这里只写相对路径。
 const TODOS_PATH = '/todos'
 
 /**
@@ -49,4 +49,17 @@ export async function createTodo(title: string): Promise<Todo> {
   }
 
   return body
+}
+
+/**
+ * DELETE /api/todos/{id} — 成功（204）无响应体。
+ * id 非正整数时按契约第 4 节直接视为待办不存在，不发请求。
+ */
+export async function deleteTodo(id: number): Promise<void> {
+  if (!Number.isInteger(id) || id < 1) {
+    throw new ApiError('该待办不存在或已被删除', null, 'TODO_NOT_FOUND')
+  }
+
+  // 契约第 4 节：前端不依赖响应体，204 即成功
+  await http.delete<null>(`${TODOS_PATH}/${id}`, { validateStatus: onlyStatus(204) })
 }
