@@ -86,6 +86,14 @@ class TodoControllerTest {
         }
     }
 
+    /** 模拟数据库 DELETE：返回受影响行数。 */
+    private int removeById(Long id) {
+        synchronized (storageLock) {
+            boolean removed = stored.removeIf(t -> t.getId().equals(id));
+            return removed ? 1 : 0;
+        }
+    }
+
     /** 在测试开始前统一配置 mock，避免并发请求里多个线程同时改 stub。 */
     @org.junit.jupiter.api.BeforeEach
     void setUpStorageMock() {
@@ -96,6 +104,8 @@ class TodoControllerTest {
                 .thenAnswer(invocation -> selectById(invocation.getArgument(0, Long.class)));
         org.mockito.Mockito.when(todoMapper.selectList(org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(invocation -> snapshot());
+        org.mockito.Mockito.when(todoMapper.deleteById(org.mockito.ArgumentMatchers.anyLong()))
+                .thenAnswer(invocation -> removeById(invocation.getArgument(0, Long.class)));
     }
 
     // ---------- 列表 ----------
@@ -272,7 +282,7 @@ class TodoControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "PUT", "DELETE", "PATCH", "OPTIONS", "TRACE" })
+    @ValueSource(strings = { "PUT", "PATCH", "OPTIONS", "TRACE" })
     void unsupportedMethodReturns404NotFound(String method) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create(url(TODOS)))
                 .method(method, HttpRequest.BodyPublishers.noBody())
@@ -281,6 +291,76 @@ class TodoControllerTest {
                 http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
 
         assertNotFound(response);
+    }
+
+    // ---------- 删除 ----------
+
+    @Test
+    void deleteReturns204WithNoBodyAndRemovesTheTodoFromTheList() throws Exception {
+        HttpResponse<String> created = postTitle("寄快递");
+        long id = mapper.readTree(created.body()).get("id").longValue();
+
+        HttpResponse<String> response = delete(TODOS + "/" + id);
+
+        assertThat(response.statusCode()).isEqualTo(204);
+        assertThat(response.body()).isEmpty();
+        assertThat(response.headers().firstValue("Content-Type")).isEmpty();
+
+        List<Long> ids = ids(mapper.readTree(get(TODOS).body()));
+        assertThat(ids).doesNotContain(id);
+    }
+
+    @Test
+    void deleteDoesNotReuseIdsForSubsequentCreates() throws Exception {
+        HttpResponse<String> created = postTitle("寄快递");
+        long id = mapper.readTree(created.body()).get("id").longValue();
+        assertThat(delete(TODOS + "/" + id).statusCode()).isEqualTo(204);
+
+        HttpResponse<String> recreated = postTitle("再寄一次");
+
+        assertThat(recreated.statusCode()).isEqualTo(201);
+        assertThat(mapper.readTree(recreated.body()).get("id").longValue()).isGreaterThan(id);
+        assertThat(ids(mapper.readTree(get(TODOS).body()))).doesNotContain(id);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "0", "-1", "abc", "1.5", "%201", "1%20", "0x10", "99999999999999999999", "" })
+    void deleteWithInvalidOrUnknownIdReturns404TodoNotFound(String id) throws Exception {
+        List<Long> before = ids(mapper.readTree(get(TODOS).body()));
+
+        HttpResponse<String> response = delete(TODOS + "/" + id);
+
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertError(response, "TODO_NOT_FOUND");
+        assertThat(ids(mapper.readTree(get(TODOS).body()))).isEqualTo(before);
+    }
+
+    @Test
+    void deleteOfExistingButAlreadyDeletedIdReturns404TodoNotFound() throws Exception {
+        HttpResponse<String> created = postTitle("寄快递");
+        long id = mapper.readTree(created.body()).get("id").longValue();
+        assertThat(delete(TODOS + "/" + id).statusCode()).isEqualTo(204);
+
+        HttpResponse<String> response = delete(TODOS + "/" + id);
+
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertError(response, "TODO_NOT_FOUND");
+    }
+
+    @Test
+    void deleteIsIdempotentOnlyUntilTheTodoIsGone() throws Exception {
+        // 已删除后再删同一个 id 是 TODO_NOT_FOUND（上一条已覆盖）；
+        // 这里补一个"删除不影响其他条目"的用例。
+        HttpResponse<String> first = postTitle("第一条");
+        HttpResponse<String> second = postTitle("第二条");
+        long firstId = mapper.readTree(first.body()).get("id").longValue();
+        long secondId = mapper.readTree(second.body()).get("id").longValue();
+
+        assertThat(delete(TODOS + "/" + firstId).statusCode()).isEqualTo(204);
+
+        List<Long> after = ids(mapper.readTree(get(TODOS).body()));
+        assertThat(after).doesNotContain(firstId);
+        assertThat(after).contains(secondId);
     }
 
     // ---------- 并发 ----------
@@ -344,6 +424,11 @@ class TodoControllerTest {
         HttpRequest request = builder
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body.getBytes(StandardCharsets.UTF_8)))
                 .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    private HttpResponse<String> delete(String path) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url(path))).DELETE().build();
         return http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     }
 

@@ -3,6 +3,7 @@ package com.example.todo.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.todo.dto.TodoResponse;
 import com.example.todo.entity.Todo;
+import com.example.todo.exception.ApiException;
 import com.example.todo.mapper.TodoMapper;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -51,6 +52,25 @@ public class TodoService {
             throw new IllegalStateException("insert did not return the generated id");
         }
         return toResponse(stored);
+    }
+
+    /**
+     * 删除一条待办。id 必须能解析为正整数且存在对应记录；
+     * 否则按契约第 4、5 节答 404 TODO_NOT_FOUND。id 不复用，数据库自增序列只增不减。
+     */
+    public void delete(String id) {
+        long todoId;
+        try {
+            todoId = Long.parseLong(id);
+        } catch (NumberFormatException ex) {
+            throw ApiException.todoNotFound();
+        }
+        if (todoId <= 0) {
+            throw ApiException.todoNotFound();
+        }
+        if (todoMapper.deleteById(todoId) <= 0) {
+            throw ApiException.todoNotFound();
+        }
     }
 
     static String formatCreatedAt(Instant createdAt) {

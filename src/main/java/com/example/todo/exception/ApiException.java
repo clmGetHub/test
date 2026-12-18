@@ -37,4 +37,9 @@ public class ApiException extends RuntimeException {
     public static ApiException invalidTitle(String message) {
         return new ApiException(HttpStatus.BAD_REQUEST, ApiErrorCode.INVALID_TITLE, message);
     }
+
+    /** DELETE 的 id 不是正整数，或不存在对应的待办。 */
+    public static ApiException todoNotFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, ApiErrorCode.TODO_NOT_FOUND, "待办不存在");
+    }
 }

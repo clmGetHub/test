@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * 本服务只有 GET 和 POST 两个接口（HEAD 按 HTTP 语义等同于 GET）。
+ * 本服务只有 GET、POST、DELETE 三个接口（HEAD 按 HTTP 语义等同于 GET）。
  * 其余方法一律按契约答 404 NOT_FOUND，而不是让容器答 405、501 或 TRACE 的 200。
  */
 @Component
@@ -26,7 +26,7 @@ public class MethodMismatchFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         String method = request.getMethod();
-        if ("GET".equals(method) || "POST".equals(method) || "HEAD".equals(method)) {
+        if ("GET".equals(method) || "POST".equals(method) || "DELETE".equals(method) || "HEAD".equals(method)) {
             filterChain.doFilter(request, response);
             return;
         }

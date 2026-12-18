@@ -9,14 +9,16 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 待办清单的两个接口：查询列表和新增一条。
+ * 待办清单的接口：查询列表、新增一条、删除一条。
  * 只做 HTTP 映射、参数解析和状态码；校验与业务逻辑在 {@link TodoService}。
  */
 @RestController
@@ -45,6 +47,18 @@ public class TodoController {
         JsonNode body = ApiJson.parse(request.getInputStream().readAllBytes());
         TodoResponse todo = todoService.create(body.get("title"));
         ApiJson.respond(response, HttpStatus.CREATED, ApiJson.write(todo));
+    }
+
+    /**
+     * 契约第 4 节：删除成功返回 204 无响应体。
+     * id 是 URL 路径段，必须能解析为正整数；空路径段（DELETE /api/todos/）同样
+     * 属于"id 不是正整数"，按契约答 404 TODO_NOT_FOUND。
+     */
+    @DeleteMapping({ "/{id}", "/" })
+    public void delete(@PathVariable(value = "id", required = false) String id,
+            HttpServletResponse response) {
+        todoService.delete(id == null ? "" : id);
+        response.setStatus(HttpStatus.NO_CONTENT.value());
     }
 
     private static void requireJsonContentType(String contentType) {

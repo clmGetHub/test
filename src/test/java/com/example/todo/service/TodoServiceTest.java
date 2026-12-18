@@ -12,8 +12,11 @@ import com.example.todo.exception.ApiException;
 import com.example.todo.mapper.TodoMapper;
 import java.time.Instant;
 import java.util.List;
+import static org.mockito.ArgumentMatchers.anyLong;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -75,6 +78,32 @@ class TodoServiceTest {
         assertThat(created.title()).isEqualTo("买牛奶");
         assertThat(created.createdAt()).isEqualTo("2026-12-17T07:30:00.480Z");
         verify(todoMapper).insert(any(Todo.class));
+    }
+
+    @Test
+    void deleteRemovesTheRowAndReturnsNothing() {
+        when(todoMapper.deleteById(7L)).thenReturn(1);
+
+        newService().delete("7");
+
+        verify(todoMapper).deleteById(7L);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "0", "-1", "abc", "1.5", " 1", "999999999999999999999", "" })
+    void deleteWithInvalidIdThrowsTodoNotFoundWithoutTouchingStorage(String id) {
+        assertThatThrownBy(() -> newService().delete(id)).isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getCode().name()).isEqualTo("TODO_NOT_FOUND");
+
+        verify(todoMapper, org.mockito.Mockito.never()).deleteById(anyLong());
+    }
+
+    @Test
+    void deleteOfUnknownIdThrowsTodoNotFound() {
+        when(todoMapper.deleteById(42L)).thenReturn(0);
+
+        assertThatThrownBy(() -> newService().delete("42")).isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getCode().name()).isEqualTo("TODO_NOT_FOUND");
     }
 
     @Test

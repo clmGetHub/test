@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -24,8 +25,9 @@ public class GlobalExceptionHandler {
         ApiJson.respondError(response, ex.getStatus(), ex.getCode(), ex.getMessage());
     }
 
-    @ExceptionHandler(NoResourceFoundException.class)
-    public void handleNotFound(NoResourceFoundException ex, HttpServletResponse response) {
+    @ExceptionHandler({ NoResourceFoundException.class, HttpRequestMethodNotSupportedException.class })
+    public void handleNotFound(Exception ex, HttpServletResponse response) {
+        // 契约：路径或请求方法不匹配都答 404 NOT_FOUND，而不是 405。
         ApiJson.respondError(response, HttpStatus.NOT_FOUND, ApiErrorCode.NOT_FOUND, ApiException.NOT_FOUND_MESSAGE);
     }
 
