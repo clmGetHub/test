@@ -42,10 +42,12 @@ public class TodoService {
      * id 和 created_at 由数据库生成：INSERT...RETURNING 的语义由 MyBatis-Plus 的
      * 主键回填（IdType.AUTO）实现，插入后实体上带有生成的 id，created_at 再按 id 查回。
      */
-    public TodoResponse create(JsonNode title) {
+    public TodoResponse create(JsonNode title, JsonNode body) {
+        // 全部校验通过后才落库。
         String validTitle = TitleValidator.requireValid(title);
+        String validBody = TitleValidator.requireValidBody(body);
         // completed 在数据库列上有 NOT NULL DEFAULT false；请求体里的 completed 一律忽略，新建恒为 false。
-        Todo inserted = new Todo(null, validTitle, Boolean.FALSE, null);
+        Todo inserted = new Todo(null, validTitle, validBody, Boolean.FALSE, null);
         todoMapper.insert(inserted);
         Todo stored = inserted.getId() != null ? todoMapper.selectById(inserted.getId()) : null;
         if (stored == null) {
@@ -78,14 +80,18 @@ public class TodoService {
             throw ApiException.emptyPatch();
         }
         JsonNode title = body.get("title");
+        JsonNode patchBody = body.get("body");
         JsonNode completed = body.get("completed");
         boolean hasTitle = title != null && !title.isMissingNode();
+        // body 出现且为 null 也算"出现了"：它的含义是清空详情。
+        boolean hasBody = patchBody != null && !patchBody.isMissingNode();
         boolean hasCompleted = completed != null && !completed.isMissingNode();
-        if (!hasTitle && !hasCompleted) {
+        if (!hasTitle && !hasBody && !hasCompleted) {
             throw ApiException.emptyPatch();
         }
         // 先做全部校验，再落库：任一字段非法时都不产生任何修改。
         String newTitle = hasTitle ? TitleValidator.requireValid(title) : null;
+        String newBody = hasBody ? TitleValidator.requireValidBody(patchBody) : null;
         Boolean newCompleted = null;
         if (hasCompleted) {
             if (!completed.isBoolean()) {
@@ -99,6 +105,10 @@ public class TodoService {
         }
         if (newTitle != null) {
             stored.setTitle(newTitle);
+        }
+        if (hasBody) {
+            // null 是合法目标值：表示清空详情。
+            stored.setBody(newBody);
         }
         if (newCompleted != null) {
             stored.setCompleted(newCompleted);
@@ -127,7 +137,10 @@ public class TodoService {
     }
 
     private static TodoResponse toResponse(Todo todo) {
-        return new TodoResponse(todo.getId(), todo.getTitle(), Boolean.TRUE.equals(todo.getCompleted()),
-                formatCreatedAt(todo.createdAtInstant()));
+        // body 为空时输出 JSON null，而不是空字符串。
+        String body = todo.getBody();
+        return new TodoResponse(todo.getId(), todo.getTitle(),
+                body == null || body.isEmpty() ? null : body,
+                Boolean.TRUE.equals(todo.getCompleted()), formatCreatedAt(todo.createdAtInstant()));
     }
 }

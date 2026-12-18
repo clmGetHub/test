@@ -59,7 +59,7 @@ public class TodoController {
     public void create(HttpServletRequest request, HttpServletResponse response) throws IOException {
         requireJsonContentType(request.getContentType());
         JsonNode body = ApiJson.parse(request.getInputStream().readAllBytes());
-        TodoResponse todo = todoService.create(body.get("title"));
+        TodoResponse todo = todoService.create(body.get("title"), body.get("body"));
         ApiJson.respond(response, HttpStatus.CREATED, ApiJson.write(todo));
     }
 

@@ -66,7 +66,9 @@ class TodoControllerTest {
             if (entity.getCompleted() == null) {
                 entity.setCompleted(Boolean.FALSE);
             }
-            entity.setCreatedAt(java.time.OffsetDateTime.parse("2026-12-17T07:30:00.480Z"));
+            if (entity.getCreatedAt() == null) {
+                entity.setCreatedAt(java.time.OffsetDateTime.parse("2026-12-17T07:30:00.480Z"));
+            }
             stored.add(0, entity);
             return 1;
         }
@@ -82,7 +84,7 @@ class TodoControllerTest {
     }
 
     private Todo copy(Todo t) {
-        return new Todo(t.getId(), t.getTitle(), t.getCompleted(), t.getCreatedAt());
+        return new Todo(t.getId(), t.getTitle(), t.getBody(), t.getCompleted(), t.getCreatedAt());
     }
 
     private Todo selectById(Long id) {
@@ -97,6 +99,7 @@ class TodoControllerTest {
             for (Todo t : stored) {
                 if (t.getId().equals(entity.getId())) {
                     t.setTitle(entity.getTitle());
+                    t.setBody(entity.getBody());
                     t.setCompleted(entity.getCompleted());
                     return 1;
                 }
@@ -314,6 +317,54 @@ class TodoControllerTest {
         assertNotFound(response);
     }
 
+    // ---------- body ----------
+
+    @Test
+    void createWithBodyReturnsBodyAndWithoutBodyReturnsNull() throws Exception {
+        HttpResponse<String> withBody = postTitle("买牛奶", "  去楼下超市  ");
+        assertThat(withBody.statusCode()).isEqualTo(201);
+        assertThat(mapper.readTree(withBody.body()).get("body").asString()).isEqualTo("去楼下超市");
+
+        HttpResponse<String> withoutBody = postTitle("寄快递");
+        assertThat(withoutBody.statusCode()).isEqualTo(201);
+        JsonNode body = mapper.readTree(withoutBody.body()).get("body");
+        assertThat(body.isNull()).isTrue();
+    }
+
+    @Test
+    void postIgnoresCompletedAndAcceptsExplicitNullBody() throws Exception {
+        HttpResponse<String> created = post(JSON, "{\"title\":\"买牛奶\",\"body\":null,\"completed\":true}");
+
+        assertThat(created.statusCode()).isEqualTo(201);
+        JsonNode todo = mapper.readTree(created.body());
+        assertThat(todo.get("body").isNull()).isTrue();
+        assertThat(todo.get("completed").asBoolean()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "\"body\":123", "\"body\":true", "\"body\":[]", "\"body\":{}" })
+    void createWithNonStringBodyReturns400InvalidBody(String bodyField) throws Exception {
+        assertRejectedWithoutAdding("INVALID_BODY",
+                () -> post(JSON, "{\"title\":\"买牛奶\"," + bodyField + "}"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "   ", "\t\n", " " })
+    void createWithBlankBodyReturns400InvalidBody(String body) throws Exception {
+        assertRejectedWithoutAdding("INVALID_BODY", () -> postTitle("买牛奶", body));
+    }
+
+    @Test
+    void createWithTooLongBodyReturns400InvalidBody() throws Exception {
+        assertRejectedWithoutAdding("INVALID_BODY", () -> postTitle("买牛奶", "a".repeat(2001)));
+    }
+
+    @Test
+    void createAcceptsBodyOf2000CodePoints() throws Exception {
+        HttpResponse<String> created = postTitle("买牛奶", "a".repeat(2000));
+        assertThat(created.statusCode()).isEqualTo(201);
+    }
+
     // ---------- 删除 ----------
 
     @Test
@@ -485,6 +536,87 @@ class TodoControllerTest {
     }
 
     @Test
+    void patchBodyUpdatesDetailAndKeepsIdCreatedAt() throws Exception {
+        HttpResponse<String> created = postTitle("买牛奶");
+        JsonNode original = mapper.readTree(created.body());
+        long id = original.get("id").longValue();
+        String createdAt = original.get("createdAt").asString();
+
+        HttpResponse<String> response = patch(TODOS + "/" + id, "{\"body\":\"  去楼下超市  \"}");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode updated = mapper.readTree(response.body());
+        assertThat(updated.get("id").longValue()).isEqualTo(id);
+        assertThat(updated.get("createdAt").asString()).isEqualTo(createdAt);
+        assertThat(updated.get("title").asString()).isEqualTo("买牛奶");
+        assertThat(updated.get("body").asString()).isEqualTo("去楼下超市");
+        assertThat(updated.get("completed").asBoolean()).isFalse();
+    }
+
+    @Test
+    void patchBodyNullClearsTheDetail() throws Exception {
+        HttpResponse<String> created = postTitle("买牛奶", "旧详情");
+        long id = mapper.readTree(created.body()).get("id").longValue();
+
+        HttpResponse<String> response = patch(TODOS + "/" + id, "{\"body\":null}");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(mapper.readTree(response.body()).get("body").isNull()).isTrue();
+        // 列表是最新状态；删除单条接口另有用例覆盖
+    }
+
+    @Test
+    void patchUpdatesMultipleFieldsAtOnce() throws Exception {
+        HttpResponse<String> created = postTitle("买牛奶", "旧详情");
+        long id = mapper.readTree(created.body()).get("id").longValue();
+
+        HttpResponse<String> response = patch(TODOS + "/" + id,
+                "{\"title\":\"买两瓶牛奶\",\"body\":\"促销\",\"completed\":true}");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode updated = mapper.readTree(response.body());
+        assertThat(updated.get("title").asString()).isEqualTo("买两瓶牛奶");
+        assertThat(updated.get("body").asString()).isEqualTo("促销");
+        assertThat(updated.get("completed").asBoolean()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"body\":123}", "{\"body\":true}", "{\"body\":[]}" })
+    void patchWithNonStringBodyReturns400InvalidBody(String body) throws Exception {
+        HttpResponse<String> created = postTitle("买牛奶");
+        long id = mapper.readTree(created.body()).get("id").longValue();
+
+        HttpResponse<String> response = patch(TODOS + "/" + id, body);
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertError(response, "INVALID_BODY");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"body\":\"\"}", "{\"body\":\"   \"}" })
+    void patchWithBlankBodyReturns400InvalidBody(String body) throws Exception {
+        HttpResponse<String> created = postTitle("买牛奶");
+        long id = mapper.readTree(created.body()).get("id").longValue();
+
+        HttpResponse<String> response = patch(TODOS + "/" + id, body);
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertError(response, "INVALID_BODY");
+    }
+
+    @Test
+    void patchWithTooLongBodyReturns400InvalidBody() throws Exception {
+        HttpResponse<String> created = postTitle("买牛奶");
+        long id = mapper.readTree(created.body()).get("id").longValue();
+
+        HttpResponse<String> response = patch(TODOS + "/" + id,
+                "{\"body\":\"" + "a".repeat(2001) + "\"}");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertError(response, "INVALID_BODY");
+    }
+
+    @Test
     void patchWithInvalidJsonOrWrongContentTypeReturns400InvalidJson() throws Exception {
         HttpResponse<String> created = postTitle("买牛奶");
         String path = TODOS + "/" + mapper.readTree(created.body()).get("id").asString();
@@ -581,7 +713,15 @@ class TodoControllerTest {
     }
 
     private HttpResponse<String> postTitle(String title) throws Exception {
-        return post(JSON, mapper.writeValueAsString(Map.of("title", title)));
+        return postTitle(title, null);
+    }
+
+    private HttpResponse<String> postTitle(String title, String body) throws Exception {
+        String json = body == null
+                ? mapper.writeValueAsString(Map.of("title", title))
+                : "{\"title\":" + mapper.writeValueAsString(title) + ",\"body\":"
+                        + mapper.writeValueAsString(body) + "}";
+        return post(JSON, json);
     }
 
     private HttpResponse<String> post(String contentType, String body) throws Exception {
@@ -651,9 +791,10 @@ class TodoControllerTest {
 
     private void assertTodoShape(JsonNode todo) {
         assertThat(todo.isObject()).isTrue();
-        assertThat(todo.size()).isEqualTo(4);
+        assertThat(todo.size()).isEqualTo(5);
         assertThat(todo.has("id")).isTrue();
         assertThat(todo.has("title")).isTrue();
+        assertThat(todo.has("body")).isTrue();
         assertThat(todo.has("completed")).isTrue();
         assertThat(todo.get("completed").isBoolean()).isTrue();
         assertThat(todo.has("createdAt")).isTrue();

@@ -4,12 +4,13 @@ import com.example.todo.exception.ApiException;
 import tools.jackson.databind.JsonNode;
 
 /**
- * title 的校验：必须是 JSON 字符串，去除首尾空白后长度 1–200（按 Unicode 码点计数）。
+ * title 与 body 的校验：必须是 JSON 字符串，去除首尾空白后长度在范围内（按 Unicode 码点计数）。
  * 返回值是去除首尾空白后的值，也就是要保存的值。
  */
 public final class TitleValidator {
 
     public static final int MAX_CODE_POINTS = 200;
+    public static final int MAX_BODY_CODE_POINTS = 2000;
 
     private TitleValidator() {
     }
@@ -27,6 +28,27 @@ public final class TitleValidator {
         }
         if (trimmed.codePointCount(0, trimmed.length()) > MAX_CODE_POINTS) {
             throw ApiException.invalidTitle("title 长度不能超过 200 个字符");
+        }
+        return trimmed;
+    }
+
+    /**
+     * body 的校验（契约第 3、5 节）：出现时必须是 JSON 字符串或 null；
+     * null 表示清空详情（返回 null）；字符串去空白后长度 1–2000。
+     */
+    public static String requireValidBody(JsonNode body) {
+        if (body == null || body.isMissingNode() || body.isNull()) {
+            return null;
+        }
+        if (!body.isString()) {
+            throw ApiException.invalidBody("body 必须是字符串或 null");
+        }
+        String trimmed = trimJsWhitespace(body.asString());
+        if (trimmed.isEmpty()) {
+            throw ApiException.invalidBody("body 不能为空");
+        }
+        if (trimmed.codePointCount(0, trimmed.length()) > MAX_BODY_CODE_POINTS) {
+            throw ApiException.invalidBody("body 长度不能超过 2000 个字符");
         }
         return trimmed;
     }

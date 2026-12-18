@@ -52,9 +52,9 @@ class TodoServiceTest {
     void listMapsDatabaseRowsInGivenOrder() {
         // mapper 返回的顺序就是响应的顺序（id 降序），service 不再排序。
         when(todoMapper.selectList(any())).thenReturn(List.of(
-                Todo.of(3, "三", false, NOW),
-                Todo.of(2, "二", true, NOW),
-                Todo.of(1, "一", false, NOW)));
+                Todo.of(3, "三", null, false, NOW),
+                Todo.of(2, "二", "详情", true, NOW),
+                Todo.of(1, "一", null, false, NOW)));
 
         List<TodoResponse> list = newService().list();
 
@@ -72,12 +72,13 @@ class TodoServiceTest {
             invocation.getArgument(0, Todo.class).setId(1L);
             return 1;
         });
-        when(todoMapper.selectById(1L)).thenReturn(Todo.of(1, "买牛奶", false, NOW));
+        when(todoMapper.selectById(1L)).thenReturn(Todo.of(1, "买牛奶", "去楼下超市", false, NOW));
 
-        TodoResponse created = newService().create(title("  买牛奶 "));
+        TodoResponse created = newService().create(title("  买牛奶 "), body("去楼下超市"));
 
         assertThat(created.id()).isEqualTo(1);
         assertThat(created.title()).isEqualTo("买牛奶");
+        assertThat(created.body()).isEqualTo("去楼下超市");
         assertThat(created.completed()).isFalse();
         assertThat(created.createdAt()).isEqualTo("2026-12-17T07:30:00.480Z");
         verify(todoMapper).insert(org.mockito.ArgumentMatchers.<Todo>argThat(
@@ -112,18 +113,128 @@ class TodoServiceTest {
 
     @Test
     void createRejectsInvalidTitleWithoutTouchingTheStorage() {
-        assertThatThrownBy(() -> newService().create(title("   "))).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> newService().create(title("   "), null)).isInstanceOf(ApiException.class);
 
         verify(todoMapper, org.mockito.Mockito.never()).insert(any(Todo.class));
     }
 
+    // ---------- body ----------
+
     @Test
-    void patchUpdatesTitleOnlyAndKeepsIdAndCreatedAt() {
-        Todo stored = Todo.of(1, "买牛奶", false, NOW);
+    void createWithoutBodyGetsNullBody() {
+        Todo stored = Todo.of(1, "寄快递", null, false, NOW);
+        when(todoMapper.insert(any(Todo.class))).thenAnswer(invocation -> {
+            invocation.getArgument(0, Todo.class).setId(1L);
+            return 1;
+        });
+        when(todoMapper.selectById(1L)).thenReturn(stored);
+
+        TodoResponse created = newService().create(title("寄快递"), null);
+
+        assertThat(created.body()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"body\":123}", "{\"body\":true}", "{\"body\":[]}", "{\"body\":{}}" })
+    void createWithNonStringBodyThrowsInvalidBody(String body) {
+        JsonNode bodyNode = mapper.readTree(body).get("body");
+
+        assertThatThrownBy(() -> newService().create(title("买牛奶"), bodyNode))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getCode().name()).isEqualTo("INVALID_BODY");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "   ", "\t\n", " " })
+    void createWithBlankBodyThrowsInvalidBody(String body) {
+        assertThatThrownBy(() -> newService().create(title("买牛奶"), body(body)))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getCode().name()).isEqualTo("INVALID_BODY");
+    }
+
+    @Test
+    void createWithTooLongBodyThrowsInvalidBody() {
+        assertThatThrownBy(() -> newService().create(title("买牛奶"), body("a".repeat(2001))))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getCode().name()).isEqualTo("INVALID_BODY");
+    }
+
+    @Test
+    void createAcceptsBodyOf2000CodePoints() {
+        when(todoMapper.insert(any(Todo.class))).thenAnswer(invocation -> {
+            invocation.getArgument(0, Todo.class).setId(1L);
+            return 1;
+        });
+        when(todoMapper.selectById(1L)).thenReturn(Todo.of(1, "买牛奶", "a", false, NOW));
+
+        assertThat(newService().create(title("买牛奶"), body("a".repeat(2000))).id()).isEqualTo(1);
+    }
+
+    @Test
+    void patchUpdatesBodyAndKeepsOtherFields() {
+        Todo stored = Todo.of(1, "买牛奶", null, false, NOW);
         when(todoMapper.selectById(1L)).thenReturn(stored);
         when(todoMapper.updateById(any(Todo.class))).thenReturn(1);
 
-        TodoResponse updated = newService().patch("1", patchBody("  买两瓶牛奶 ", null));
+        TodoResponse updated = newService().patch("1", patchBody(null, "\"  去楼下超市  \"", null));
+
+        assertThat(updated.body()).isEqualTo("去楼下超市");
+        assertThat(updated.title()).isEqualTo("买牛奶");
+        assertThat(updated.completed()).isFalse();
+    }
+
+    @Test
+    void patchWithNullBodyClearsTheDetail() {
+        Todo stored = Todo.of(1, "买牛奶", "旧详情", false, NOW);
+        when(todoMapper.selectById(1L)).thenReturn(stored);
+        when(todoMapper.updateById(any(Todo.class))).thenReturn(1);
+
+        TodoResponse updated = newService().patch("1", patchBody(null, "null", null));
+
+        assertThat(updated.body()).isNull();
+    }
+
+    @Test
+    void patchUpdatesMultipleFieldsAtOnce() {
+        Todo stored = Todo.of(1, "买牛奶", null, false, NOW);
+        when(todoMapper.selectById(1L)).thenReturn(stored);
+        when(todoMapper.updateById(any(Todo.class))).thenReturn(1);
+
+        TodoResponse updated = newService().patch("1",
+                patchBody("  买两瓶牛奶 ", "\"楼下超市促销\"", "true"));
+
+        assertThat(updated.title()).isEqualTo("买两瓶牛奶");
+        assertThat(updated.body()).isEqualTo("楼下超市促销");
+        assertThat(updated.completed()).isTrue();
+    }
+
+    @Test
+    void patchWithInvalidBodyThrowsInvalidBodyWithoutUpdating() {
+        assertThatThrownBy(() -> newService().patch("1", patchBody(null, "123", null)))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getCode().name()).isEqualTo("INVALID_BODY");
+
+        verify(todoMapper, org.mockito.Mockito.never()).updateById(any(Todo.class));
+    }
+
+    @Test
+    void patchBodyOnlyIsNotEmptyPatch() {
+        Todo stored = Todo.of(1, "买牛奶", null, false, NOW);
+        when(todoMapper.selectById(1L)).thenReturn(stored);
+        when(todoMapper.updateById(any(Todo.class))).thenReturn(1);
+
+        TodoResponse updated = newService().patch("1", patchBody(null, "null", null));
+
+        assertThat(updated.body()).isNull();
+    }
+
+    @Test
+    void patchUpdatesTitleOnlyAndKeepsIdAndCreatedAt() {
+        Todo stored = Todo.of(1, "买牛奶", null, false, NOW);
+        when(todoMapper.selectById(1L)).thenReturn(stored);
+        when(todoMapper.updateById(any(Todo.class))).thenReturn(1);
+
+        TodoResponse updated = newService().patch("1", patchBody("  买两瓶牛奶 ", null, null));
 
         assertThat(updated.id()).isEqualTo(1);
         assertThat(updated.title()).isEqualTo("买两瓶牛奶");
@@ -135,11 +246,11 @@ class TodoServiceTest {
 
     @Test
     void patchUpdatesCompletedOnlyAndKeepsTitle() {
-        Todo stored = Todo.of(1, "买牛奶", false, NOW);
+        Todo stored = Todo.of(1, "买牛奶", null, false, NOW);
         when(todoMapper.selectById(1L)).thenReturn(stored);
         when(todoMapper.updateById(any(Todo.class))).thenReturn(1);
 
-        TodoResponse updated = newService().patch("1", patchBody(null, "true"));
+        TodoResponse updated = newService().patch("1", patchBody(null, null, "true"));
 
         assertThat(updated.id()).isEqualTo(1);
         assertThat(updated.title()).isEqualTo("买牛奶");
@@ -149,11 +260,11 @@ class TodoServiceTest {
 
     @Test
     void patchUpdatesBothFieldsAtOnce() {
-        Todo stored = Todo.of(1, "买牛奶", true, NOW);
+        Todo stored = Todo.of(1, "买牛奶", null, true, NOW);
         when(todoMapper.selectById(1L)).thenReturn(stored);
         when(todoMapper.updateById(any(Todo.class))).thenReturn(1);
 
-        TodoResponse updated = newService().patch("1", patchBody("寄快递", "false"));
+        TodoResponse updated = newService().patch("1", patchBody("寄快递", null, "false"));
 
         assertThat(updated.title()).isEqualTo("寄快递");
         assertThat(updated.completed()).isFalse();
@@ -161,7 +272,7 @@ class TodoServiceTest {
 
     @Test
     void patchIgnoresUnknownFields() {
-        Todo stored = Todo.of(1, "买牛奶", false, NOW);
+        Todo stored = Todo.of(1, "买牛奶", null, false, NOW);
         when(todoMapper.selectById(1L)).thenReturn(stored);
         when(todoMapper.updateById(any(Todo.class))).thenReturn(1);
 
@@ -192,7 +303,7 @@ class TodoServiceTest {
 
     @Test
     void patchWithInvalidTitleThrowsInvalidTitleWithoutUpdating() {
-        assertThatThrownBy(() -> newService().patch("1", patchBody(" ", null)))
+        assertThatThrownBy(() -> newService().patch("1", patchBody(" ", null, null)))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).getCode().name()).isEqualTo("INVALID_TITLE");
 
@@ -202,7 +313,7 @@ class TodoServiceTest {
     @ParameterizedTest
     @ValueSource(strings = { "0", "-1", "abc", "99999999999999999999" })
     void patchWithInvalidIdThrowsTodoNotFound(String id) {
-        assertThatThrownBy(() -> newService().patch(id, patchBody("x", null)))
+        assertThatThrownBy(() -> newService().patch(id, patchBody("x", null, null)))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).getCode().name()).isEqualTo("TODO_NOT_FOUND");
 
@@ -213,24 +324,37 @@ class TodoServiceTest {
     void patchOfUnknownIdThrowsTodoNotFound() {
         when(todoMapper.selectById(42L)).thenReturn(null);
 
-        assertThatThrownBy(() -> newService().patch("42", patchBody("x", null)))
+        assertThatThrownBy(() -> newService().patch("42", patchBody("x", null, null)))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).getCode().name()).isEqualTo("TODO_NOT_FOUND");
     }
 
-    /** 构造 PATCH 请求体；两个参数都为 null 时返回空对象。 */
-    private JsonNode patchBody(String title, String completedLiteral) {
+    /** 构造 PATCH 请求体；三个参数都为 null 时返回空对象。 */
+    private JsonNode patchBody(String title, String bodyLiteral, String completedLiteral) {
         StringBuilder json = new StringBuilder("{");
+        boolean first = true;
         if (title != null) {
             json.append("\"title\":").append(mapper.writeValueAsString(title));
+            first = false;
+        }
+        if (bodyLiteral != null) {
+            if (!first) {
+                json.append(',');
+            }
+            json.append("\"body\":").append(bodyLiteral);
+            first = false;
         }
         if (completedLiteral != null) {
-            if (title != null) {
+            if (!first) {
                 json.append(',');
             }
             json.append("\"completed\":").append(completedLiteral);
         }
         return mapper.readTree(json.append('}').toString());
+    }
+
+    private JsonNode body(String body) {
+        return mapper.readTree(mapper.writeValueAsString(java.util.Map.of("body", body))).get("body");
     }
 
     @Test

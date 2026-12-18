@@ -23,6 +23,8 @@ public class Todo {
 
     private String title;
 
+    private String body;
+
     @TableField("completed")
     private Boolean completed;
 
@@ -32,9 +34,10 @@ public class Todo {
     public Todo() {
     }
 
-    public Todo(Long id, String title, Boolean completed, OffsetDateTime createdAt) {
+    public Todo(Long id, String title, String body, Boolean completed, OffsetDateTime createdAt) {
         this.id = id;
         this.title = title;
+        this.body = body;
         this.completed = completed;
         this.createdAt = createdAt;
     }
@@ -53,6 +56,14 @@ public class Todo {
 
     public void setTitle(String title) {
         this.title = title;
+    }
+
+    public String getBody() {
+        return body;
+    }
+
+    public void setBody(String body) {
+        this.body = body;
     }
 
     public Boolean getCompleted() {
@@ -77,8 +88,8 @@ public class Todo {
     }
 
     /** 测试与替身用：按 UTC Instant 构造。 */
-    public static Todo of(long id, String title, boolean completed, Instant createdAt) {
-        return new Todo(id, title, completed,
+    public static Todo of(long id, String title, String body, boolean completed, Instant createdAt) {
+        return new Todo(id, title, body, completed,
                 createdAt == null ? null : OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC));
     }
 }

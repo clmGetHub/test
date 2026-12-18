@@ -43,7 +43,12 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.NOT_FOUND, ApiErrorCode.TODO_NOT_FOUND, "待办不存在");
     }
 
-    /** PATCH 请求体里没有 title 也没有 completed。 */
+    /** body 不是字符串也不是 null、去空白后为空、或超过 2000。 */
+    public static ApiException invalidBody(String message) {
+        return new ApiException(HttpStatus.BAD_REQUEST, ApiErrorCode.INVALID_BODY, message);
+    }
+
+    /** PATCH 请求体里没有 title、body、completed 中的任何一个。 */
     public static ApiException emptyPatch() {
         return new ApiException(HttpStatus.BAD_REQUEST, ApiErrorCode.EMPTY_PATCH, "请求体必须包含 title 或 completed 至少一个");
     }
