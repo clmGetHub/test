@@ -1,16 +1,15 @@
 package com.example.todo.mapper;
 
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.example.todo.entity.Todo;
-import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
 
 /**
- * 待办的数据存取接口。实现负责 id 生成（数据库自增）和排序（id 降序）。
+ * 待办的数据存取接口（MyBatis-Plus）。
+ * <p>
+ * 继承 BaseMapper 获得 insert/selectById/deleteById 等标准操作；
+ * id 由数据库自增生成（IdType.AUTO），插入后 MyBatis-Plus 会把生成的主键回填到实体。
  */
-public interface TodoMapper {
-
-    /** 插入一条待办，返回数据库生成的完整记录（含自增 id 和数据库生成的 created_at）。 */
-    Todo insert(String title);
-
-    /** 返回按 id 降序排列的全部待办（最新创建的在前）。 */
-    List<Todo> findAllByIdDesc();
+@Mapper
+public interface TodoMapper extends BaseMapper<Todo> {
 }

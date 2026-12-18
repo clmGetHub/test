@@ -1,5 +1,6 @@
 package com.example.todo.service;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.example.todo.dto.TodoResponse;
 import com.example.todo.entity.Todo;
 import com.example.todo.mapper.TodoMapper;
@@ -29,15 +30,27 @@ public class TodoService {
         this.todoMapper = todoMapper;
     }
 
-    /** 按 id 降序返回全部待办（最新创建的在前）。mapper 返回的顺序就是响应顺序。 */
+    /** 按 id 降序返回全部待办（最新创建的在前）。 */
     public List<TodoResponse> list() {
-        return todoMapper.findAllByIdDesc().stream().map(TodoService::toResponse).toList();
+        LambdaQueryWrapper<Todo> query = new LambdaQueryWrapper<Todo>().orderByDesc(Todo::getId);
+        return todoMapper.selectList(query).stream().map(TodoService::toResponse).toList();
     }
 
-    /** 校验 title 并新增一条待办，返回数据库生成的完整记录（含自增 id 和 created_at）。 */
+    /**
+     * 校验 title 并新增一条待办。
+     * id 和 created_at 由数据库生成：INSERT...RETURNING 的语义由 MyBatis-Plus 的
+     * 主键回填（IdType.AUTO）实现，插入后实体上带有生成的 id，created_at 再按 id 查回。
+     */
     public TodoResponse create(JsonNode title) {
         String validTitle = TitleValidator.requireValid(title);
-        return toResponse(todoMapper.insert(validTitle));
+        Todo inserted = new Todo(null, validTitle, null);
+        todoMapper.insert(inserted);
+        Todo stored = inserted.getId() != null ? todoMapper.selectById(inserted.getId()) : null;
+        if (stored == null) {
+            // 主键没有回填或回查失败：没有生成的 id 就无法按契约返回这条记录。
+            throw new IllegalStateException("insert did not return the generated id");
+        }
+        return toResponse(stored);
     }
 
     static String formatCreatedAt(Instant createdAt) {
@@ -45,6 +58,6 @@ public class TodoService {
     }
 
     private static TodoResponse toResponse(Todo todo) {
-        return new TodoResponse(todo.id(), todo.title(), formatCreatedAt(todo.createdAt()));
+        return new TodoResponse(todo.getId(), todo.getTitle(), formatCreatedAt(todo.createdAtInstant()));
     }
 }

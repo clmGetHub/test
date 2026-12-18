@@ -59,18 +59,30 @@ class TodoControllerTest {
     private long nextId = 1;
     private final java.util.List<Todo> stored = new java.util.ArrayList<>();
 
-    /** 与真实数据库一致：id 分配和插入原子完成，读回时按 id 降序。 */
-    private Todo insert(String title) {
+    /** 模拟数据库与 MyBatis-Plus：id 自增并回填到实体，读回时按 id 降序。 */
+    private int insert(Todo entity) {
         synchronized (storageLock) {
-            Todo todo = new Todo(nextId++, title, Instant.parse("2026-12-17T07:30:00.480Z"));
-            stored.add(0, todo);
-            return todo;
+            entity.setId(nextId++);
+            entity.setCreatedAt(java.time.OffsetDateTime.parse("2026-12-17T07:30:00.480Z"));
+            stored.add(0, entity);
+            return 1;
         }
     }
 
     private java.util.List<Todo> snapshot() {
         synchronized (storageLock) {
-            return java.util.List.copyOf(stored);
+            return stored.stream()
+                    .sorted(java.util.Comparator.comparing(Todo::getId).reversed())
+                    .map(t -> new Todo(t.getId(), t.getTitle(), t.getCreatedAt()))
+                    .toList();
+        }
+    }
+
+    private Todo selectById(Long id) {
+        synchronized (storageLock) {
+            return stored.stream().filter(t -> t.getId().equals(id)).findFirst()
+                    .map(t -> new Todo(t.getId(), t.getTitle(), t.getCreatedAt()))
+                    .orElse(null);
         }
     }
 
@@ -78,9 +90,11 @@ class TodoControllerTest {
     @org.junit.jupiter.api.BeforeEach
     void setUpStorageMock() {
         org.mockito.Mockito.reset(todoMapper);
-        org.mockito.Mockito.when(todoMapper.insert(org.mockito.ArgumentMatchers.nullable(String.class)))
-                .thenAnswer(invocation -> insert(invocation.getArgument(0, String.class)));
-        org.mockito.Mockito.when(todoMapper.findAllByIdDesc())
+        org.mockito.Mockito.when(todoMapper.insert(org.mockito.ArgumentMatchers.any(Todo.class)))
+                .thenAnswer(invocation -> insert(invocation.getArgument(0, Todo.class)));
+        org.mockito.Mockito.when(todoMapper.selectById(org.mockito.ArgumentMatchers.anyLong()))
+                .thenAnswer(invocation -> selectById(invocation.getArgument(0, Long.class)));
+        org.mockito.Mockito.when(todoMapper.selectList(org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(invocation -> snapshot());
     }
 

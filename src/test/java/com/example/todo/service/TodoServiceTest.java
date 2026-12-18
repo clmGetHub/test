@@ -39,7 +39,7 @@ class TodoServiceTest {
 
     @Test
     void listIsEmptyWhenThereAreNoTodos() {
-        when(todoMapper.findAllByIdDesc()).thenReturn(List.of());
+        when(todoMapper.selectList(any())).thenReturn(List.of());
 
         assertThat(newService().list()).isEmpty();
     }
@@ -47,10 +47,10 @@ class TodoServiceTest {
     @Test
     void listMapsDatabaseRowsInGivenOrder() {
         // mapper 返回的顺序就是响应的顺序（id 降序），service 不再排序。
-        when(todoMapper.findAllByIdDesc()).thenReturn(List.of(
-                new Todo(3, "三", NOW),
-                new Todo(2, "二", NOW),
-                new Todo(1, "一", NOW)));
+        when(todoMapper.selectList(any())).thenReturn(List.of(
+                Todo.of(3, "三", NOW),
+                Todo.of(2, "二", NOW),
+                Todo.of(1, "一", NOW)));
 
         List<TodoResponse> list = newService().list();
 
@@ -61,22 +61,27 @@ class TodoServiceTest {
 
     @Test
     void createValidatesTrimsAndPassesTheTitleToTheMapper() {
-        Todo stored = new Todo(1, "买牛奶", NOW);
-        when(todoMapper.insert("买牛奶")).thenReturn(stored);
+        // MyBatis-Plus 的主键回填：insert 后实体的 id 字段被填充，service 再按 id 回查 created_at。
+        // 模拟 MyBatis-Plus 的主键回填：insert 后实体上带上生成的 id。
+        when(todoMapper.insert(any(Todo.class))).thenAnswer(invocation -> {
+            invocation.getArgument(0, Todo.class).setId(1L);
+            return 1;
+        });
+        when(todoMapper.selectById(1L)).thenReturn(Todo.of(1, "买牛奶", NOW));
 
         TodoResponse created = newService().create(title("  买牛奶 "));
 
         assertThat(created.id()).isEqualTo(1);
         assertThat(created.title()).isEqualTo("买牛奶");
         assertThat(created.createdAt()).isEqualTo("2026-12-17T07:30:00.480Z");
-        verify(todoMapper).insert("买牛奶");
+        verify(todoMapper).insert(any(Todo.class));
     }
 
     @Test
     void createRejectsInvalidTitleWithoutTouchingTheStorage() {
         assertThatThrownBy(() -> newService().create(title("   "))).isInstanceOf(ApiException.class);
 
-        verify(todoMapper, org.mockito.Mockito.never()).insert(any());
+        verify(todoMapper, org.mockito.Mockito.never()).insert(any(Todo.class));
     }
 
     @Test

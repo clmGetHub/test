@@ -27,7 +27,7 @@ class TodoControllerEmptyListTest {
     @LocalServerPort
     private int port;
 
-    /** 不连数据库：存储层用 Mockito 替身，findAllByIdDesc 默认返回空列表。 */
+    /** 不连数据库：存储层用 Mockito 替身，selectList 默认返回空列表。 */
     @MockitoBean
     private TodoMapper todoMapper;
 
