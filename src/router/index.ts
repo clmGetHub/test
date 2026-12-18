@@ -13,6 +13,8 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/',
     component: DefaultLayout,
+    // 布局路由本身不是页面，这里作为子路由的默认标题
+    meta: { title: '首页' },
     children: [
       {
         path: '',
