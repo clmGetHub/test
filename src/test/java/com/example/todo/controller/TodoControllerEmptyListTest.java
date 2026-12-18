@@ -3,6 +3,7 @@ package com.example.todo.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.todo.common.ApiJson;
+import com.example.todo.mapper.TodoMapper;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
  * 契约第 2 节：无数据时返回空数组，不返回 null 或省略响应体。
@@ -24,6 +26,10 @@ class TodoControllerEmptyListTest {
 
     @LocalServerPort
     private int port;
+
+    /** 不连数据库：存储层用 Mockito 替身，findAllByIdDesc 默认返回空列表。 */
+    @MockitoBean
+    private TodoMapper todoMapper;
 
     @Test
     void listReturnsEmptyArrayWhenThereIsNoTodo() throws Exception {

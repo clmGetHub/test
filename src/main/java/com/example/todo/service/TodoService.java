@@ -6,7 +6,6 @@ import com.example.todo.mapper.TodoMapper;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
@@ -30,19 +29,22 @@ public class TodoService {
         this.todoMapper = todoMapper;
     }
 
-    /** 按 id 降序返回全部待办（最新创建的在前）。 */
+    /** 按 id 降序返回全部待办（最新创建的在前）。mapper 返回的顺序就是响应顺序。 */
     public List<TodoResponse> list() {
         return todoMapper.findAllByIdDesc().stream().map(TodoService::toResponse).toList();
     }
 
-    /** 校验 title 并新增一条待办，返回新建的待办。 */
+    /** 校验 title 并新增一条待办，返回数据库生成的完整记录（含自增 id 和 created_at）。 */
     public TodoResponse create(JsonNode title) {
         String validTitle = TitleValidator.requireValid(title);
-        Todo todo = todoMapper.insert(validTitle, Instant.now().truncatedTo(ChronoUnit.MILLIS));
-        return toResponse(todo);
+        return toResponse(todoMapper.insert(validTitle));
+    }
+
+    static String formatCreatedAt(Instant createdAt) {
+        return CREATED_AT_FORMAT.format(createdAt);
     }
 
     private static TodoResponse toResponse(Todo todo) {
-        return new TodoResponse(todo.id(), todo.title(), CREATED_AT_FORMAT.format(todo.createdAt()));
+        return new TodoResponse(todo.id(), todo.title(), formatCreatedAt(todo.createdAt()));
     }
 }

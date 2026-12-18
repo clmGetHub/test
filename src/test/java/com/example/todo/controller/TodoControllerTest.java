@@ -3,6 +3,8 @@ package com.example.todo.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.todo.common.ApiJson;
+import com.example.todo.entity.Todo;
+import com.example.todo.mapper.TodoMapper;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -30,7 +33,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 通过真实的 HTTP 请求验证两个接口的行为。
  * <p>
- * 存储是进程内单例，测试之间共享，所以断言都相对于"本次操作之前"的列表。
+ * 存储层用 MockBean 隔离：测试不连真实数据库。
+ * id 与 created_at 由 mock 模拟数据库生成，断言都相对于"本次操作之前"的列表。
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class TodoControllerTest {
@@ -46,6 +50,39 @@ class TodoControllerTest {
 
     @LocalServerPort
     private int port;
+
+    /** 内存中的测试替身：id 自增、created_at 固定，代表数据库生成的字段。 */
+    @MockitoBean
+    private TodoMapper todoMapper;
+
+    private final Object storageLock = new Object();
+    private long nextId = 1;
+    private final java.util.List<Todo> stored = new java.util.ArrayList<>();
+
+    /** 与真实数据库一致：id 分配和插入原子完成，读回时按 id 降序。 */
+    private Todo insert(String title) {
+        synchronized (storageLock) {
+            Todo todo = new Todo(nextId++, title, Instant.parse("2026-12-17T07:30:00.480Z"));
+            stored.add(0, todo);
+            return todo;
+        }
+    }
+
+    private java.util.List<Todo> snapshot() {
+        synchronized (storageLock) {
+            return java.util.List.copyOf(stored);
+        }
+    }
+
+    /** 在测试开始前统一配置 mock，避免并发请求里多个线程同时改 stub。 */
+    @org.junit.jupiter.api.BeforeEach
+    void setUpStorageMock() {
+        org.mockito.Mockito.reset(todoMapper);
+        org.mockito.Mockito.when(todoMapper.insert(org.mockito.ArgumentMatchers.nullable(String.class)))
+                .thenAnswer(invocation -> insert(invocation.getArgument(0, String.class)));
+        org.mockito.Mockito.when(todoMapper.findAllByIdDesc())
+                .thenAnswer(invocation -> snapshot());
+    }
 
     // ---------- 列表 ----------
 
@@ -92,14 +129,13 @@ class TodoControllerTest {
     }
 
     @Test
-    void createdAtIsCloseToNow() throws Exception {
-        long before = System.currentTimeMillis();
+    void createdAtComesFromTheStorageLayer() throws Exception {
+        // created_at 现在是数据库生成的（测试替身里固定为这个时间点），不是应用时钟。
         HttpResponse<String> created = postTitle("对时");
-        long after = System.currentTimeMillis();
 
         String createdAt = mapper.readTree(created.body()).get("createdAt").asString();
-        long millis = Instant.parse(createdAt).toEpochMilli();
-        assertThat(millis).isBetween(before - 1000, after + 1000);
+        assertThat(createdAt).matches(CREATED_AT);
+        assertThat(createdAt).isEqualTo("2026-12-17T07:30:00.480Z");
     }
 
     // ---------- title 校验 ----------
@@ -290,6 +326,7 @@ class TodoControllerTest {
         if (contentType != null) {
             builder.header("Content-Type", contentType);
         }
+        // 请求体的 JSON 与 Content-Type 解析仍由 controller 执行；存储替身已在 @BeforeEach 配好。
         HttpRequest request = builder
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body.getBytes(StandardCharsets.UTF_8)))
                 .build();

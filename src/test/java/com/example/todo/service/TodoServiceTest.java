@@ -2,6 +2,9 @@ package com.example.todo.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.example.todo.dto.TodoResponse;
 import com.example.todo.entity.Todo;
@@ -11,51 +14,74 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+/**
+ * 业务层的单元测试：存储层用 Mockito 打桩，不连真实数据库。
+ */
+@ExtendWith(MockitoExtension.class)
 class TodoServiceTest {
 
-    private final JsonMapper mapper = JsonMapper.builder().build();
-    private final TodoMapper todoMapper = new TodoMapper();
-    private final TodoService service = new TodoService(todoMapper);
+    private static final Instant NOW = Instant.parse("2026-12-17T07:30:00.480Z");
 
-    @Test
-    void listIsEmptyBeforeAnythingIsCreated() {
-        assertThat(service.list()).isEmpty();
+    private final JsonMapper mapper = JsonMapper.builder().build();
+
+    @Mock
+    private TodoMapper todoMapper;
+
+    private TodoService newService() {
+        return new TodoService(todoMapper);
     }
 
     @Test
-    void createValidatesTrimsAndStoresTheTitle() {
-        TodoResponse created = service.create(title("  买牛奶 "));
+    void listIsEmptyWhenThereAreNoTodos() {
+        when(todoMapper.findAllByIdDesc()).thenReturn(List.of());
+
+        assertThat(newService().list()).isEmpty();
+    }
+
+    @Test
+    void listMapsDatabaseRowsInGivenOrder() {
+        // mapper 返回的顺序就是响应的顺序（id 降序），service 不再排序。
+        when(todoMapper.findAllByIdDesc()).thenReturn(List.of(
+                new Todo(3, "三", NOW),
+                new Todo(2, "二", NOW),
+                new Todo(1, "一", NOW)));
+
+        List<TodoResponse> list = newService().list();
+
+        assertThat(list).extracting(TodoResponse::id).containsExactly(3L, 2L, 1L);
+        assertThat(list).extracting(TodoResponse::title).containsExactly("三", "二", "一");
+        assertThat(list).allMatch(response -> response.createdAt().equals("2026-12-17T07:30:00.480Z"));
+    }
+
+    @Test
+    void createValidatesTrimsAndPassesTheTitleToTheMapper() {
+        Todo stored = new Todo(1, "买牛奶", NOW);
+        when(todoMapper.insert("买牛奶")).thenReturn(stored);
+
+        TodoResponse created = newService().create(title("  买牛奶 "));
 
         assertThat(created.id()).isEqualTo(1);
         assertThat(created.title()).isEqualTo("买牛奶");
-        assertThat(created.createdAt()).matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$");
-        assertThat(service.list()).containsExactly(created);
+        assertThat(created.createdAt()).isEqualTo("2026-12-17T07:30:00.480Z");
+        verify(todoMapper).insert("买牛奶");
     }
 
     @Test
-    void listIsInDescendingIdOrder() {
-        service.create(title("一"));
-        service.create(title("二"));
-        service.create(title("三"));
+    void createRejectsInvalidTitleWithoutTouchingTheStorage() {
+        assertThatThrownBy(() -> newService().create(title("   "))).isInstanceOf(ApiException.class);
 
-        List<Long> ids = service.list().stream().map(TodoResponse::id).toList();
-
-        assertThat(ids).containsExactly(3L, 2L, 1L);
-    }
-
-    @Test
-    void createRejectsInvalidTitleWithoutAdding() {
-        assertThatThrownBy(() -> service.create(title("   "))).isInstanceOf(ApiException.class);
-
-        assertThat(service.list()).isEmpty();
+        verify(todoMapper, org.mockito.Mockito.never()).insert(any());
     }
 
     @Test
     void createdAtAlwaysHasThreeFractionDigits() {
-        // Instant.toString() 对这个值会输出 2026-12-17T07:30:00Z，缺少小数部分。
+        // Instant.toString() 对毫秒为 0 的值会省略小数部分，如 2026-12-17T07:30:00Z。
         assertThat(format("2026-12-17T07:30:00Z")).isEqualTo("2026-12-17T07:30:00.000Z");
     }
 
@@ -79,8 +105,6 @@ class TodoServiceTest {
     }
 
     private String format(String createdAt) {
-        TodoMapper mapper = new TodoMapper();
-        mapper.insert("买牛奶", Instant.parse(createdAt));
-        return new TodoService(mapper).list().get(0).createdAt();
+        return TodoService.formatCreatedAt(Instant.parse(createdAt));
     }
 }
