@@ -44,7 +44,8 @@ public class TodoService {
      */
     public TodoResponse create(JsonNode title) {
         String validTitle = TitleValidator.requireValid(title);
-        Todo inserted = new Todo(null, validTitle, null);
+        // completed 在数据库列上有 NOT NULL DEFAULT false；请求体里的 completed 一律忽略，新建恒为 false。
+        Todo inserted = new Todo(null, validTitle, Boolean.FALSE, null);
         todoMapper.insert(inserted);
         Todo stored = inserted.getId() != null ? todoMapper.selectById(inserted.getId()) : null;
         if (stored == null) {
@@ -59,6 +60,56 @@ public class TodoService {
      * 否则按契约第 4、5 节答 404 TODO_NOT_FOUND。id 不复用，数据库自增序列只增不减。
      */
     public void delete(String id) {
+        long todoId = requirePositiveId(id);
+        if (todoMapper.deleteById(todoId) <= 0) {
+            throw ApiException.todoNotFound();
+        }
+    }
+
+    /**
+     * 契约第 5 节：更新 title 和/或 completed。
+     * 请求体至少包含一个字段（否则 400 EMPTY_PATCH）；completed 必须是布尔值
+     * （否则 400 INVALID_JSON）；title 出现时沿用第 3 节校验；id 非法或不存在 → 404 TODO_NOT_FOUND。
+     * 成功返回更新后的完整 Todo，id 与 createdAt 不变。
+     */
+    public TodoResponse patch(String id, JsonNode body) {
+        long todoId = requirePositiveId(id);
+        if (body == null || !body.isObject()) {
+            throw ApiException.emptyPatch();
+        }
+        JsonNode title = body.get("title");
+        JsonNode completed = body.get("completed");
+        boolean hasTitle = title != null && !title.isMissingNode();
+        boolean hasCompleted = completed != null && !completed.isMissingNode();
+        if (!hasTitle && !hasCompleted) {
+            throw ApiException.emptyPatch();
+        }
+        // 先做全部校验，再落库：任一字段非法时都不产生任何修改。
+        String newTitle = hasTitle ? TitleValidator.requireValid(title) : null;
+        Boolean newCompleted = null;
+        if (hasCompleted) {
+            if (!completed.isBoolean()) {
+                throw ApiException.invalidJson("completed 必须是布尔值");
+            }
+            newCompleted = completed.asBoolean();
+        }
+        Todo stored = todoMapper.selectById(todoId);
+        if (stored == null) {
+            throw ApiException.todoNotFound();
+        }
+        if (newTitle != null) {
+            stored.setTitle(newTitle);
+        }
+        if (newCompleted != null) {
+            stored.setCompleted(newCompleted);
+        }
+        // id 和 createdAt 不在更新列里，天然保持不变。
+        todoMapper.updateById(stored);
+        return toResponse(stored);
+    }
+
+    /** 路径参数 id 必须能解析为正整数，否则 404 TODO_NOT_FOUND。 */
+    private static long requirePositiveId(String id) {
         long todoId;
         try {
             todoId = Long.parseLong(id);
@@ -68,9 +119,7 @@ public class TodoService {
         if (todoId <= 0) {
             throw ApiException.todoNotFound();
         }
-        if (todoMapper.deleteById(todoId) <= 0) {
-            throw ApiException.todoNotFound();
-        }
+        return todoId;
     }
 
     static String formatCreatedAt(Instant createdAt) {
@@ -78,6 +127,7 @@ public class TodoService {
     }
 
     private static TodoResponse toResponse(Todo todo) {
-        return new TodoResponse(todo.getId(), todo.getTitle(), formatCreatedAt(todo.createdAtInstant()));
+        return new TodoResponse(todo.getId(), todo.getTitle(), Boolean.TRUE.equals(todo.getCompleted()),
+                formatCreatedAt(todo.createdAtInstant()));
     }
 }

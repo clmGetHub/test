@@ -38,8 +38,13 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.BAD_REQUEST, ApiErrorCode.INVALID_TITLE, message);
     }
 
-    /** DELETE 的 id 不是正整数，或不存在对应的待办。 */
+    /** DELETE/PATCH 的 id 不是正整数，或不存在对应的待办。 */
     public static ApiException todoNotFound() {
         return new ApiException(HttpStatus.NOT_FOUND, ApiErrorCode.TODO_NOT_FOUND, "待办不存在");
+    }
+
+    /** PATCH 请求体里没有 title 也没有 completed。 */
+    public static ApiException emptyPatch() {
+        return new ApiException(HttpStatus.BAD_REQUEST, ApiErrorCode.EMPTY_PATCH, "请求体必须包含 title 或 completed 至少一个");
     }
 }

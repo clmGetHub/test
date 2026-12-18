@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 待办清单的接口：查询列表、新增一条、删除一条。
+ * 待办清单的接口：查询列表、新增一条、删除一条、更新一条。
  * 只做 HTTP 映射、参数解析和状态码；校验与业务逻辑在 {@link TodoService}。
  */
 @RestController
@@ -34,6 +35,19 @@ public class TodoController {
     @GetMapping
     public void list(HttpServletResponse response) {
         ApiJson.respond(response, HttpStatus.OK, ApiJson.write(todoService.list()));
+    }
+
+    /**
+     * 契约第 5 节：更新一条待办。与 POST 相同，直接读原始请求体，
+     * 以便分别答 EMPTY_PATCH / INVALID_JSON / INVALID_TITLE / TODO_NOT_FOUND。
+     */
+    @PatchMapping("/{id}")
+    public void patch(@PathVariable("id") String id, HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        requireJsonContentType(request.getContentType());
+        JsonNode body = ApiJson.parse(request.getInputStream().readAllBytes());
+        TodoResponse todo = todoService.patch(id, body);
+        ApiJson.respond(response, HttpStatus.OK, ApiJson.write(todo));
     }
 
     /**

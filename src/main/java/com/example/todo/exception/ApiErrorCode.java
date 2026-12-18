@@ -7,6 +7,7 @@ public enum ApiErrorCode {
 
     INVALID_JSON,
     INVALID_TITLE,
+    EMPTY_PATCH,
     NOT_FOUND,
     TODO_NOT_FOUND,
     INTERNAL_ERROR
